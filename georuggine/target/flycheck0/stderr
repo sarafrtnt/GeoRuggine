@@ -1,50 +1,7 @@
-   0.004738583s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint: fingerprint error for georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine)/Check { test: false }/TargetInner { name: "georuggine", doc: true, ..: with_path("/Users/claudialupo/Polito/G28/georuggine/src/main.rs", Edition2024) }
-   0.004780750s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint:     err: failed to read `/Users/claudialupo/Polito/G28/georuggine/target/debug/.fingerprint/georuggine-64d66175cc24e798/bin-georuggine`
-
-Caused by:
-    No such file or directory (os error 2)
-
-Stack backtrace:
-   0: std::backtrace::Backtrace::create
-   1: cargo_util::paths::read_bytes
-   2: cargo_util::paths::read
-   3: cargo::core::compiler::fingerprint::_compare_old_fingerprint
-   4: cargo::core::compiler::fingerprint::prepare_target
-   5: cargo::core::compiler::compile
-   6: <cargo::core::compiler::build_runner::BuildRunner>::compile
-   7: cargo::ops::cargo_compile::compile_ws
-   8: cargo::ops::cargo_compile::compile_with_exec
-   9: cargo::ops::cargo_compile::compile
-  10: cargo::commands::check::exec
-  11: <cargo::cli::Exec>::exec
-  12: cargo::main
-  13: std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
-  14: std::rt::lang_start::<()>::{closure#0}
-  15: std::rt::lang_start_internal
-  16: _main
-   0.015894708s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint: fingerprint error for georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine)/Check { test: true }/TargetInner { name: "georuggine", doc: true, ..: with_path("/Users/claudialupo/Polito/G28/georuggine/src/main.rs", Edition2024) }
-   0.015933833s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint:     err: failed to read `/Users/claudialupo/Polito/G28/georuggine/target/debug/.fingerprint/georuggine-29f527c8ef5f5ba4/test-bin-georuggine`
-
-Caused by:
-    No such file or directory (os error 2)
-
-Stack backtrace:
-   0: std::backtrace::Backtrace::create
-   1: cargo_util::paths::read_bytes
-   2: cargo_util::paths::read
-   3: cargo::core::compiler::fingerprint::_compare_old_fingerprint
-   4: cargo::core::compiler::fingerprint::prepare_target
-   5: cargo::core::compiler::compile
-   6: <cargo::core::compiler::build_runner::BuildRunner>::compile
-   7: cargo::ops::cargo_compile::compile_ws
-   8: cargo::ops::cargo_compile::compile_with_exec
-   9: cargo::ops::cargo_compile::compile
-  10: cargo::commands::check::exec
-  11: <cargo::cli::Exec>::exec
-  12: cargo::main
-  13: std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
-  14: std::rt::lang_start::<()>::{closure#0}
-  15: std::rt::lang_start_internal
-  16: _main
+   0.003686834s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint: stale: changed "/Users/claudialupo/Polito/G28/georuggine/src/main.rs"
+   0.003697292s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint:           (vs) "/Users/claudialupo/Polito/G28/georuggine/target/debug/.fingerprint/georuggine-64d66175cc24e798/dep-bin-georuggine"
+   0.003700459s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint:                FileTime { seconds: 1790246966, nanos: 664071868 } < FileTime { seconds: 1790246981, nanos: 850304072 }
+   0.003780709s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint: fingerprint dirty for georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine)/Check { test: false }/TargetInner { name: "georuggine", doc: true, ..: with_path("/Users/claudialupo/Polito/G28/georuggine/src/main.rs", Edition2024) }
+   0.004222792s  INFO prepare_target{force=false package_id=georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine) target="georuggine"}: cargo::core::compiler::fingerprint:     dirty: FsStatusOutdated(StaleItem(ChangedFile { reference: "/Users/claudialupo/Polito/G28/georuggine/target/debug/.fingerprint/georuggine-64d66175cc24e798/dep-bin-georuggine", reference_mtime: FileTime { seconds: 1790246966, nanos: 664071868 }, stale: "/Users/claudialupo/Polito/G28/georuggine/src/main.rs", stale_mtime: FileTime { seconds: 1790246981, nanos: 850304072 } }))
     Checking georuggine v0.1.0 (/Users/claudialupo/Polito/G28/georuggine)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+error: could not compile `georuggine` (bin "georuggine") due to 1 previous error
