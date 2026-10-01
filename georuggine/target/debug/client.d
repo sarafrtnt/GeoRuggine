@@ -1,0 +1,1 @@
+/Users/claudialupo/Polito/G28/georuggine/target/debug/client: /Users/claudialupo/Polito/G28/georuggine/client/src/main.rs /Users/claudialupo/Polito/G28/georuggine/proto/build.rs /Users/claudialupo/Polito/G28/georuggine/proto/src/lib.rs /Users/claudialupo/Polito/G28/georuggine/target/debug/build/proto-61ebf243c59aa8f7/out/georuggine.rs
