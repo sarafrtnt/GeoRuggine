@@ -1,0 +1,12 @@
+# Rust build files
+target/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# IDE / editor local files
+.idea/
