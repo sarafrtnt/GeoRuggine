@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package georuggine;
+
+service GeoRuggineService {
+
+    rpc Register(RegisterRequest)
+        returns (RegisterResponse);
+
+    rpc Login(LoginRequest)
+        returns (LoginResponse);
+
+    rpc StartTrip(StartTripRequest)
+        returns (StartTripResponse);
+
+    rpc SendPosition(PositionUpdate)
+        returns (Ack);
+
+    rpc EndTrip(EndTripRequest)
+        returns (Ack);
+
+}
+
+message RegisterRequest {
+    string username = 1;
+    string password = 2;
+}
+
+message RegisterResponse {
+    bool success = 1;
+    string message = 2;
+    int64 user_id = 3;
+}
+
+message LoginRequest {
+    string username = 1;
+    string password = 2;
+}
+
+message LoginResponse {
+    bool success = 1;
+    string message = 2;
+    int64 user_id = 3;
+    string session_token = 4;   // restituisce il token della sessione
+}
+
+message StartTripRequest {
+    string session_token = 1;
+}
+
+message StartTripResponse {
+    bool success = 1;
+    string message = 2;
+    int64 trip_id = 3;
+}
+
+message PositionUpdate {
+    string session_token = 1;
+    int64 trip_id = 2;
+    double latitude = 3;
+    double longitude = 4;
+}
+
+message EndTripRequest {
+    string session_token = 1;
+    int64 trip_id = 2;
+}
+
+message Ack {
+    bool success = 1;
+    string message = 2;
+}
