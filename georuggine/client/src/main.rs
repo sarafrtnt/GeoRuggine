@@ -1,3 +1,6 @@
+mod state;
+mod randomwalker;
+
 use proto::georuggine::{
     geo_ruggine_service_client::GeoRuggineServiceClient,
     LoginRequest,
@@ -13,7 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Connesso al server");
 
     /*
-     * REGISTRAZIONE
+     * REGISTRAZIONE - codice di prova 
      */
     let request = tonic::Request::new(RegisterRequest {
         username: "claudia".to_string(),
@@ -31,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  user_id: {}", data.user_id);
 
     /*
-     * LOGIN
+     * LOGIN - codice di prova 
      */
 
     let login_request = tonic::Request::new(LoginRequest {
@@ -50,4 +53,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  session_token: {}", login_data.session_token);
 
     Ok(())
+    
 }

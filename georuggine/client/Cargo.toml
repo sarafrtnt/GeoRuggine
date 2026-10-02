@@ -5,5 +5,6 @@ edition = "2024"
 
 [dependencies]
 proto = { version = "0.1.0", path = "../proto" }
+rand = "0.10.3"
 tokio = { version = "1.53.1", features = ["full"] }
 tonic = "0.14.6"
