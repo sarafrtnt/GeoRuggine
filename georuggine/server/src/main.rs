@@ -2,7 +2,10 @@ mod auth;
 mod db;
 mod state;
 
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
 
 use tokio::sync::Mutex;
 use tonic::{transport::Server, Request, Response, Status};
@@ -31,6 +34,15 @@ use state::{
 #[derive(Clone)]
 struct GeoRuggineServer {
     state: Arc<Mutex<ServerState>>,
+    sessions: Arc<Mutex<HashMap<String, i64>>>,
+}
+
+fn generate_session_token() -> String {
+    format!(
+        "{:032x}{:032x}",
+        rand::random::<u128>(),
+        rand::random::<u128>()
+    )
 }
 
 #[tonic::async_trait]
@@ -44,26 +56,139 @@ impl GeoRuggineService for GeoRuggineServer {
         println!("Richiesta di registrazione ricevuta");
         println!("Username: {}", data.username);
 
-        let response = RegisterResponse {
+        // Controllo che username e password non siano vuoti
+        if data.username.trim().is_empty() || data.password.is_empty() {
+            return Ok(Response::new(RegisterResponse {
+                success: false,
+                message: "Username e password non possono essere vuoti".to_string(),
+                user_id: 0,
+            }));
+        }
+
+        // Apertura connessione al database
+        let conn = db::open_connection()
+            .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
+
+        // Controllo se l'username esiste già
+        let existing_user = db::find_user_by_username(
+            &conn,
+            &data.username,
+        )
+        .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
+
+        if existing_user.is_some() {
+            return Ok(Response::new(RegisterResponse {
+                success: false,
+                message: "Username già esistente".to_string(),
+                user_id: 0,
+            }));
+        }
+
+        // Hash della password
+        let hash = auth::hash_password(&data.password)
+            .map_err(|e| Status::internal(format!("Errore hashing password: {}", e)))?;
+
+        // Inserimento nel database
+        let user_id = db::create_user(
+            &conn,
+            &data.username,
+            &hash,
+        )
+        .map_err(|e| Status::internal(format!("Errore creazione utente: {}", e)))?;
+
+        println!("Utente {} registrato con ID {}",data.username,user_id);
+
+        Ok(Response::new(RegisterResponse {
             success: true,
             message: "Registrazione riuscita".to_string(),
-            user_id: 1,
-        };
-
-        Ok(Response::new(response))
+            user_id,
+        }))
     }
+
 
     async fn login(
         &self,
-        _request: Request<LoginRequest>,
+        request: Request<LoginRequest>,
     ) -> Result<Response<LoginResponse>, Status> {
+
+        let data = request.into_inner();
+
+        println!("Richiesta di login ricevuta");
+        println!("Username: {}", data.username);
+
+        if data.username.trim().is_empty() || data.password.is_empty() {
+            return Ok(Response::new(LoginResponse {
+                success: false,
+                message: "Username e password non possono essere vuoti".to_string(),
+                user_id: 0,
+                session_token: String::new(),
+            }));
+        }
+
+        let conn = db::open_connection()
+            .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
+
+        // Ricerca dell'utente
+        let user = db::find_user_by_username(
+            &conn,
+            &data.username,
+        )
+        .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
+
+        // Utente non trovato
+        let Some((user_id, stored_hash)) = user else {
+            return Ok(Response::new(LoginResponse {
+                success: false,
+                message: "Utente non trovato".to_string(),
+                user_id: 0,
+                session_token: String::new(),
+            }));
+        };
+
+        // Verifica della password
+        let valid_password = auth::verify_password(
+            &data.password,
+            &stored_hash,
+        )
+        .map_err(|e| Status::internal(format!("Errore verifica password: {}", e)))?;
+
+        // Password errata
+        if !valid_password {
+            return Ok(Response::new(LoginResponse {
+                success: false,
+                message: "Password errata".to_string(),
+                user_id: 0,
+                session_token: String::new(),
+            }));
+        }
+
+        // Generazione del token di sessione
+        let session_token = generate_session_token();
+
+        // Associazione session_token -> user_id con salvataggio della sessione
+        {
+            let mut sessions = self.sessions.lock().await;
+
+            sessions.insert(
+                session_token.clone(),
+                user_id,
+            );
+        }
+
+        println!(
+            "Login riuscito per utente {} con ID {}",
+            data.username,
+            user_id
+        );
+
         Ok(Response::new(LoginResponse {
             success: true,
             message: "Login riuscito".to_string(),
-            user_id: 1,
-            session_token: "fake-token".to_string(),
+            user_id,
+            session_token,
         }))
     }
+
 
     async fn start_trip(
         &self,
@@ -143,49 +268,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
     );
 
+    let sessions = Arc::new(
+        Mutex::new(
+            HashMap::new()
+        )
+    );
+
     let service = GeoRuggineServer {
         state,
+        sessions,
     };
 
     println!("Server avviato su {}", address);
 
-    /*
-     * PROVA TEMPORANEA DI CONNESSIONE AL DATABASE
-     * E CREAZIONE DI UN UTENTE.
-     *
-     * Questa parte verrà poi rimossa quando Register/Login
-     * saranno realmente collegati al DB.
-     */
-
-    let conn = db::open_connection()?;
-
-    let hash = auth::hash_password("password")?;
-
-    println!("Hash generato: {}", hash);
-
-    let user_id = db::create_user(
-        &conn,
-        "claudia_test",
-        &hash,
-    )?;
-
-    println!("Utente creato con ID: {}", user_id);
-
-    if let Some((id, stored_hash)) =
-        db::find_user_by_username(
-            &conn,
-            "claudia_test",
-        )?
-    {
-        println!("Utente trovato: {}", id);
-
-        let valid = auth::verify_password(
-            "password",
-            &stored_hash,
-        )?;
-
-        println!("Password corretta: {}", valid);
-    }
 
     Server::builder()
         .add_service(
@@ -195,4 +290,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     Ok(())
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_session_token_is_not_empty() {
+        let token = generate_session_token();
+
+        assert!(!token.is_empty());
+    }
+
+    #[test]
+    fn generated_session_tokens_are_different() {
+        let token1 = generate_session_token();
+        let token2 = generate_session_token();
+
+        assert_ne!(token1, token2);
+    }
 }
