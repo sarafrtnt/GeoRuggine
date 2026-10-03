@@ -1,32 +1,44 @@
 mod auth;
 mod db;
+mod state;
 
+use std::sync::Arc;
+
+use tokio::sync::Mutex;
 use tonic::{transport::Server, Request, Response, Status};
 
 use proto::georuggine::{
-    geo_ruggine_service_server::{GeoRuggineService, GeoRuggineServiceServer},
-    RegisterRequest,
-    RegisterResponse,
+    geo_ruggine_service_server::{
+        GeoRuggineService,
+        GeoRuggineServiceServer,
+    },
+    Ack,
+    EndTripRequest,
     LoginRequest,
     LoginResponse,
+    PositionUpdate,
+    RegisterRequest,
+    RegisterResponse,
     StartTripRequest,
     StartTripResponse,
-    PositionUpdate,
-    EndTripRequest,
-    Ack,
 };
 
-#[derive(Default)]
-struct GeoRuggineServer {}
+use state::{
+    Coordinate,
+    ServerState,
+};
+
+#[derive(Clone)]
+struct GeoRuggineServer {
+    state: Arc<Mutex<ServerState>>,
+}
 
 #[tonic::async_trait]
 impl GeoRuggineService for GeoRuggineServer {
-
     async fn register(
         &self,
         request: Request<RegisterRequest>,
     ) -> Result<Response<RegisterResponse>, Status> {
-
         let data = request.into_inner();
 
         println!("Richiesta di registrazione ricevuta");
@@ -45,7 +57,6 @@ impl GeoRuggineService for GeoRuggineServer {
         &self,
         _request: Request<LoginRequest>,
     ) -> Result<Response<LoginResponse>, Status> {
-
         Ok(Response::new(LoginResponse {
             success: true,
             message: "Login riuscito".to_string(),
@@ -58,7 +69,6 @@ impl GeoRuggineService for GeoRuggineServer {
         &self,
         _request: Request<StartTripRequest>,
     ) -> Result<Response<StartTripResponse>, Status> {
-
         Ok(Response::new(StartTripResponse {
             success: true,
             message: "Trip iniziato".to_string(),
@@ -68,12 +78,47 @@ impl GeoRuggineService for GeoRuggineServer {
 
     async fn send_position(
         &self,
-        _request: Request<PositionUpdate>,
+        request: Request<PositionUpdate>,
     ) -> Result<Response<Ack>, Status> {
+        let data = request.into_inner();
+
+        let coordinate = Coordinate::new(
+            data.latitude,
+            data.longitude,
+        );
+
+        /*
+         * TEMPORANEO:
+         * usiamo trip_id come identificatore dell'utente
+         * finché non sarà completata la gestione:
+         *
+         * session_token -> user_id (ASIA) 
+         *
+         * trip_id e user_id NON sono la stessa cosa.
+         */
+        let user_id = data.trip_id;
+
+        let mut state = self.state.lock().await;
+
+        let status = state.update_user_position(
+            user_id,
+            coordinate,
+        );
+
+        println!(
+            "Posizione ricevuta - user_id: {}, lat: {}, long: {}, stato: {:?}",
+            user_id,
+            data.latitude,
+            data.longitude,
+            status
+        );
 
         Ok(Response::new(Ack {
             success: true,
-            message: "Posizione ricevuta".to_string(),
+            message: format!(
+                "Posizione ricevuta. Stato: {:?}",
+                status
+            ),
         }))
     }
 
@@ -81,7 +126,6 @@ impl GeoRuggineService for GeoRuggineServer {
         &self,
         _request: Request<EndTripRequest>,
     ) -> Result<Response<Ack>, Status> {
-
         Ok(Response::new(Ack {
             success: true,
             message: "Trip terminato".to_string(),
@@ -91,13 +135,27 @@ impl GeoRuggineService for GeoRuggineServer {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-
     let address = "127.0.0.1:50051".parse()?;
 
-    let service = GeoRuggineServer::default();
+    let state = Arc::new(
+        Mutex::new(
+            ServerState::new()
+        )
+    );
+
+    let service = GeoRuggineServer {
+        state,
+    };
+
     println!("Server avviato su {}", address);
 
-    // prova di connessione al database e creazione di un utente
+    /*
+     * PROVA TEMPORANEA DI CONNESSIONE AL DATABASE
+     * E CREAZIONE DI UN UTENTE.
+     *
+     * Questa parte verrà poi rimossa quando Register/Login
+     * saranno realmente collegati al DB.
+     */
 
     let conn = db::open_connection()?;
 
@@ -114,7 +172,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Utente creato con ID: {}", user_id);
 
     if let Some((id, stored_hash)) =
-        db::find_user_by_username(&conn, "claudia_test")?
+        db::find_user_by_username(
+            &conn,
+            "claudia_test",
+        )?
     {
         println!("Utente trovato: {}", id);
 
@@ -126,11 +187,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Password corretta: {}", valid);
     }
 
-
-    //------
-
     Server::builder()
-        .add_service(GeoRuggineServiceServer::new(service))
+        .add_service(
+            GeoRuggineServiceServer::new(service)
+        )
         .serve(address)
         .await?;
 
