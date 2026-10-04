@@ -79,6 +79,16 @@ impl ConnectedUser {
 
         self.current_status
     }
+
+    pub fn check_disconnected(&mut self, timeout: Duration) -> UserStatus {
+        let now = Instant::now();
+
+        if now.duration_since(self.last_position_received_time) >= timeout {
+            self.current_status = UserStatus::Disconnected;
+        }
+
+        self.current_status
+    }
 }
 
 #[derive(Debug, Default)]
@@ -117,8 +127,13 @@ impl ServerState {
             .get(&user_id)
             .map(|user| user.current_status)
     }
-}
 
+    pub fn check_disconnected_users(&mut self, timeout: Duration) {
+        for user in self.connected_users.values_mut() {
+            user.check_disconnected(timeout);
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -221,7 +236,6 @@ mod tests {
 
         user.update_position(pos1);
 
-        // Simuliamo una sosta superiore a 3 minuti.
         user.last_position_change_time =
             Instant::now() - Duration::from_secs(181);
 
@@ -242,6 +256,48 @@ mod tests {
         assert_eq!(
             user.last_position,
             Some(pos2)
+        );
+    }
+
+    #[test]
+    fn user_becomes_disconnected_after_timeout() {
+        let mut user = ConnectedUser::new(1);
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        user.update_position(pos);
+
+        user.last_position_received_time =
+            Instant::now() - Duration::from_secs(41);
+
+        let status = user.check_disconnected(
+            Duration::from_secs(40)
+        );
+
+        assert_eq!(
+            status,
+            UserStatus::Disconnected
+        );
+    }
+
+    #[test]
+    fn user_does_not_disconnect_before_timeout() {
+        let mut user = ConnectedUser::new(1);
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        user.update_position(pos);
+
+        user.last_position_received_time =
+            Instant::now() - Duration::from_secs(20);
+
+        let status = user.check_disconnected(
+            Duration::from_secs(40)
+        );
+
+        assert_eq!(
+            status,
+            UserStatus::Moving
         );
     }
 
@@ -282,6 +338,31 @@ mod tests {
                 .unwrap()
                 .last_position,
             Some(pos2)
+        );
+    }
+
+    #[test]
+    fn server_state_marks_inactive_users_as_disconnected() {
+        let mut state = ServerState::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        state.update_user_position(1, pos);
+
+        let user = state.connected_users
+            .get_mut(&1)
+            .unwrap();
+
+        user.last_position_received_time =
+            Instant::now() - Duration::from_secs(41);
+
+        state.check_disconnected_users(
+            Duration::from_secs(40)
+        );
+
+        assert_eq!(
+            state.get_user_status(1),
+            Some(UserStatus::Disconnected)
         );
     }
 }

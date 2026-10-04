@@ -5,6 +5,7 @@ mod state;
 use std::{
     collections::HashMap,
     sync::Arc,
+    time::Duration,
 };
 
 use tokio::sync::Mutex;
@@ -56,7 +57,6 @@ impl GeoRuggineService for GeoRuggineServer {
         println!("Richiesta di registrazione ricevuta");
         println!("Username: {}", data.username);
 
-        // Controllo che username e password non siano vuoti
         if data.username.trim().is_empty() || data.password.is_empty() {
             return Ok(Response::new(RegisterResponse {
                 success: false,
@@ -65,11 +65,9 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         }
 
-        // Apertura connessione al database
         let conn = db::open_connection()
             .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
 
-        // Controllo se l'username esiste già
         let existing_user = db::find_user_by_username(
             &conn,
             &data.username,
@@ -84,11 +82,9 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         }
 
-        // Hash della password
         let hash = auth::hash_password(&data.password)
             .map_err(|e| Status::internal(format!("Errore hashing password: {}", e)))?;
 
-        // Inserimento nel database
         let user_id = db::create_user(
             &conn,
             &data.username,
@@ -96,7 +92,11 @@ impl GeoRuggineService for GeoRuggineServer {
         )
         .map_err(|e| Status::internal(format!("Errore creazione utente: {}", e)))?;
 
-        println!("Utente {} registrato con ID {}",data.username,user_id);
+        println!(
+            "Utente {} registrato con ID {}",
+            data.username,
+            user_id
+        );
 
         Ok(Response::new(RegisterResponse {
             success: true,
@@ -105,12 +105,10 @@ impl GeoRuggineService for GeoRuggineServer {
         }))
     }
 
-
     async fn login(
         &self,
         request: Request<LoginRequest>,
     ) -> Result<Response<LoginResponse>, Status> {
-
         let data = request.into_inner();
 
         println!("Richiesta di login ricevuta");
@@ -128,14 +126,12 @@ impl GeoRuggineService for GeoRuggineServer {
         let conn = db::open_connection()
             .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
 
-        // Ricerca dell'utente
         let user = db::find_user_by_username(
             &conn,
             &data.username,
         )
         .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
 
-        // Utente non trovato
         let Some((user_id, stored_hash)) = user else {
             return Ok(Response::new(LoginResponse {
                 success: false,
@@ -145,14 +141,12 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         };
 
-        // Verifica della password
         let valid_password = auth::verify_password(
             &data.password,
             &stored_hash,
         )
         .map_err(|e| Status::internal(format!("Errore verifica password: {}", e)))?;
 
-        // Password errata
         if !valid_password {
             return Ok(Response::new(LoginResponse {
                 success: false,
@@ -162,10 +156,8 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         }
 
-        // Generazione del token di sessione
         let session_token = generate_session_token();
 
-        // Associazione session_token -> user_id con salvataggio della sessione
         {
             let mut sessions = self.sessions.lock().await;
 
@@ -189,7 +181,6 @@ impl GeoRuggineService for GeoRuggineServer {
         }))
     }
 
-
     async fn start_trip(
         &self,
         _request: Request<StartTripRequest>,
@@ -212,27 +203,33 @@ impl GeoRuggineService for GeoRuggineServer {
             data.longitude,
         );
 
-        /*
-         * TEMPORANEO:
-         * usiamo trip_id come identificatore dell'utente
-         * finché non sarà completata la gestione:
-         *
-         * session_token -> user_id (ASIA) 
-         *
-         * trip_id e user_id NON sono la stessa cosa.
-         */
-        let user_id = data.trip_id;
+        // Ricaviamo lo user_id reale dal session_token.
+        let user_id = {
+            let sessions = self.sessions.lock().await;
+
+            match sessions.get(&data.session_token) {
+                Some(user_id) => *user_id,
+                None => {
+                    return Err(Status::unauthenticated(
+                        "Sessione non valida o scaduta"
+                    ));
+                }
+            }
+        };
 
         let mut state = self.state.lock().await;
 
-        let status = state.update_user_position(
-            user_id,
-            coordinate,
-        );
+        let user = state.get_or_create_user(user_id);
+
+        // Associazione tra utente e viaggio corrente.
+        user.current_trip_id = Some(data.trip_id);
+
+        let status = user.update_position(coordinate);
 
         println!(
-            "Posizione ricevuta - user_id: {}, lat: {}, long: {}, stato: {:?}",
+            "Posizione ricevuta - user_id: {}, trip_id: {}, lat: {}, long: {}, stato: {:?}",
             user_id,
+            data.trip_id,
             data.latitude,
             data.longitude,
             status
@@ -274,13 +271,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
     );
 
+    /*
+     * Copia dell'Arc che punta allo stesso ServerState.
+     * Viene usata dal task periodico che controlla
+     * se qualche client ha smesso di inviare posizioni.
+     */
+    let state_for_watchdog = Arc::clone(&state);
+
+    tokio::spawn(async move {
+        // Il controllo viene eseguito ogni 5 secondi.
+        let mut interval =
+            tokio::time::interval(Duration::from_secs(5));
+
+        loop {
+            interval.tick().await;
+
+            let mut state = state_for_watchdog.lock().await;
+
+            /*
+             * Le posizioni sono attese ogni 30 secondi.
+             * Usiamo 40 secondi come timeout per lasciare
+             * una piccola tolleranza a ritardi di rete
+             * o scheduling.
+             */
+            state.check_disconnected_users(
+                Duration::from_secs(40)
+            );
+        }
+    });
+
     let service = GeoRuggineServer {
         state,
         sessions,
     };
 
     println!("Server avviato su {}", address);
-
 
     Server::builder()
         .add_service(
@@ -291,8 +316,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
-
-
 
 #[cfg(test)]
 mod tests {
