@@ -9,7 +9,7 @@ use std::{
 };
 
 use tokio::sync::Mutex;
-use tonic::{transport::Server, Request, Response, Status};
+use tonic::{Request, Response, Status, transport::Server};
 
 use proto::georuggine::{
     geo_ruggine_service_server::{
@@ -235,21 +235,76 @@ impl GeoRuggineService for GeoRuggineServer {
         }))
     }
 
+
+    /*
+     * TRIP MANAGEMENT
+     * start_trip, send_position, end_trip
+     */
     async fn start_trip(
         &self,
-        _request: Request<StartTripRequest>,
+        request: Request<StartTripRequest>,
     ) -> Result<Response<StartTripResponse>, Status> {
-        /*
-         * Implementazione ancora temporanea.
-         * La gestione reale del trip verrà integrata
-         * quando sarà disponibile la relativa logica.
-         */
-        Ok(Response::new(StartTripResponse {
+        
+        let data = request.into_inner();
+
+        // estrapolazione user_id dalla sessione, altrimenti Errore
+        let user_id = {
+            let sessions = self.sessions.lock().await;
+
+            match sessions.get(&data.session_token) {
+                Some(user_id) => *user_id,
+
+                None => {
+                    return Err(Status::unauthenticated(
+                        "Sessione non valida o scaduta"
+                    ));
+                }
+            }
+        };
+
+        // Controllo che l'utente non abbia un trip attivo, altriemnti lo si segnala
+        {
+            let mut state = self.state.lock().await;
+
+            let user = state.get_or_create_user(user_id);
+
+            if user.current_trip_id.is_some() {
+                return Ok(Response::new(StartTripResponse { 
+                    success: false, 
+                    message: "Esiste un trip attivo per questo utente".to_string(), 
+                    trip_id: 0, 
+                }));
+            }
+        }
+
+        // Apertura connessione con db e creazione del trip con annesso salvataggio
+        let conn = db::open_connection()
+                                .map_err(|err| {
+                                    Status::internal(format!("Errore nell'apertura del db: {}", err))
+                                })?;
+
+        let trip_id = db::create_trip(&conn, user_id)
+                                .map_err(|err|{
+                                    Status::internal(format!("Errore nella creazione del trip: {}", err))
+                                })?;
+
+        {
+            let mut state = self.state.lock().await;
+            let user = state.get_or_create_user(user_id);
+            user.current_trip_id = Some(trip_id);
+        }
+
+        // Log del trip creato per l'utente 
+        print!("Trip {} creato per l'utente {}", trip_id, user_id);
+
+        Ok(Response::new(StartTripResponse{
             success: true,
-            message: "Trip iniziato".to_string(),
-            trip_id: 1,
+            message: "Trip iniziato correttamente".to_string(),
+            trip_id,
         }))
+        
     }
+
 
     async fn send_position(
         &self,
@@ -355,17 +410,87 @@ impl GeoRuggineService for GeoRuggineServer {
 
     async fn end_trip(
         &self,
-        _request: Request<EndTripRequest>,
+        request: Request<EndTripRequest>,
     ) -> Result<Response<Ack>, Status> {
-        /*
-         * Implementazione ancora temporanea.
-         * Verrà collegata alla gestione definitiva dei viaggi.
-         */
+        
+        let data = request.into_inner();
+
+        // Estrapolazione user_id dalla sessione, altrimenti Errore
+        let user_id = {
+            let sessions = self.sessions.lock().await;
+
+            match sessions.get(&data.session_token) {
+                Some(user_id) => *user_id,
+                None => {
+                    return Err(Status::unauthenticated("Sessione non valida o scaduta"));
+                }
+            }
+        };
+
+        // Verifica che il trip estratto dalla richiesta corrisponda al trip attivo per l'utente estrapolato dalla sessione
+        {
+            let mut state = self.state.lock().await;
+
+            let user = state.get_or_create_user(user_id);
+
+            match user.current_trip_id {
+
+                // Trip corretto, procedo con la chiusura del viaggio
+                Some(current_trip_id) if current_trip_id == data.trip_id => {}
+                
+                // Trip non corrispondente al trip attivo per l'utente, lo si segnala e non si proecde con la chiusura del viaggio
+                Some(_) => {
+                    return Ok(Response::new(Ack {
+                        success: false,
+                        message: "Trip indicato non corrisponde a quello attivo per l'utente".to_string(),
+                    }));
+                }
+
+                // Nessun trip attivo per l'utente, lo si segnala e non si procede con la chiusura del viaggio
+                None => {
+                    return Ok(Response::new(Ack {
+                        success: false,
+                        message: "L'utente non ha un trip attivo.".to_string(),
+                    }));
+                }
+            
+            }
+        }
+
+        // Apertura connessione con db e chiususra del trip
+        let conn = db::open_connection()
+                                .map_err(|err| {
+                                    Status::internal(format!("Errore nell'apertura del db: {}", err))
+                                })?;
+
+        let trip_closed = db::end_trip(&conn, data.trip_id)
+                                .map_err(|err| {
+                                    Status::internal(
+                                        format!("Errore nella chiusura del trip: {}", err)
+                                    )
+                                })?;
+
+        if !trip_closed {
+            return Ok(Response::new(Ack {
+                success: false,
+                message: "Trip non trovato nel database".to_string(),
+            }));
+        }
+
+
+        // Aggiornamento stato dell'utente (current_trip_id = None) per indicare che non ha più un trip attivo
+        {
+            let mut state = self.state.lock().await;
+            let user = state.get_or_create_user(user_id);
+            user.current_trip_id = None; // Reset del trip attivo per l'utente
+        }
+
         Ok(Response::new(Ack {
             success: true,
-            message: "Trip terminato".to_string(),
+            message: "Trip terminato correttamente".to_string(),
         }))
     }
+
 }
 
 #[tokio::main]

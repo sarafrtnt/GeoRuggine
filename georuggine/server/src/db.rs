@@ -39,3 +39,45 @@ pub fn find_user_by_username(
         Ok(None)
     }
 }
+
+
+// gestione trip
+
+/*
+ * [create_trip]
+ * 1. creare il record trip nel database
+ *    trip_id; (autoincrementale)
+ * 2. impostare start_time (datetime('now'))
+ * [end_trip]
+ * 3. chiudere il trip impostando end_time, verificando avvenuta modifica
+ */
+
+pub fn create_trip(
+    conn: &Connection,
+    user_id: i64,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO trip (ClientID, start_time)
+         VALUES (?1, datetime('now'))",
+        params![user_id],
+    )?;
+
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn end_trip(
+    conn: &Connection,
+    trip_id: i64,
+) -> Result<bool> {
+    let rows_updated = conn.execute(
+        "UPDATE trip
+         SET end_time = datetime('now')
+         WHERE tripID = ?1
+         AND end_time IS NULL",
+        params![trip_id],
+    )?;
+
+    // se una riga è stata aggiornata, vuol dire che il trip esisteva ed è stato chiuso correttamente
+    Ok(rows_updated == 1) 
+}
+
