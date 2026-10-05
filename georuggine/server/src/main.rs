@@ -34,11 +34,35 @@ use state::{
 
 #[derive(Clone)]
 struct GeoRuggineServer {
+    /*
+     * Stato runtime degli utenti connessi.
+     * Contiene informazioni come:
+     * - stato MOVING / STOPPED / DISCONNECTED;
+     * - ultima posizione ricevuta;
+     * - trip corrente.
+     *
+     * Arc permette di condividere lo stesso stato tra più task.
+     * Mutex garantisce accesso sicuro concorrente.
+     */
     state: Arc<Mutex<ServerState>>,
+
+    /*
+     * Mappa che associa:
+     *
+     * session_token -> user_id
+     *
+     * Viene popolata durante il login e permette agli RPC
+     * successivi di identificare l'utente senza ricevere
+     * direttamente lo user_id dal client.
+     */
     sessions: Arc<Mutex<HashMap<String, i64>>>,
 }
 
 fn generate_session_token() -> String {
+    /*
+     * Generiamo un token sufficientemente lungo combinando
+     * due valori casuali u128 rappresentati in esadecimale.
+     */
     format!(
         "{:032x}{:032x}",
         rand::random::<u128>(),
@@ -57,6 +81,7 @@ impl GeoRuggineService for GeoRuggineServer {
         println!("Richiesta di registrazione ricevuta");
         println!("Username: {}", data.username);
 
+        // Username e password sono campi obbligatori.
         if data.username.trim().is_empty() || data.password.is_empty() {
             return Ok(Response::new(RegisterResponse {
                 success: false,
@@ -65,9 +90,14 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         }
 
+        // Apertura della connessione SQLite.
         let conn = db::open_connection()
             .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
 
+        /*
+         * Prima di creare l'utente controlliamo che lo username
+         * non sia già presente nel database.
+         */
         let existing_user = db::find_user_by_username(
             &conn,
             &data.username,
@@ -82,9 +112,14 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         }
 
+        /*
+         * La password non viene salvata in chiaro:
+         * viene prima trasformata in hash tramite Argon2.
+         */
         let hash = auth::hash_password(&data.password)
             .map_err(|e| Status::internal(format!("Errore hashing password: {}", e)))?;
 
+        // Inserimento dell'utente nel database.
         let user_id = db::create_user(
             &conn,
             &data.username,
@@ -126,12 +161,17 @@ impl GeoRuggineService for GeoRuggineServer {
         let conn = db::open_connection()
             .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
 
+        // Ricerca dell'utente nel database tramite username.
         let user = db::find_user_by_username(
             &conn,
             &data.username,
         )
         .map_err(|e| Status::internal(format!("Errore database: {}", e)))?;
 
+        /*
+         * Se lo username non esiste, il login fallisce
+         * senza generare alcun token di sessione.
+         */
         let Some((user_id, stored_hash)) = user else {
             return Ok(Response::new(LoginResponse {
                 success: false,
@@ -141,6 +181,10 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         };
 
+        /*
+         * Confrontiamo la password ricevuta con l'hash salvato
+         * nel database.
+         */
         let valid_password = auth::verify_password(
             &data.password,
             &stored_hash,
@@ -156,8 +200,18 @@ impl GeoRuggineService for GeoRuggineServer {
             }));
         }
 
+        /*
+         * Login corretto:
+         * generiamo un nuovo token di sessione.
+         */
         let session_token = generate_session_token();
 
+        /*
+         * Salviamo l'associazione session_token -> user_id.
+         *
+         * In questo modo le chiamate successive possono
+         * identificare l'utente tramite il solo token.
+         */
         {
             let mut sessions = self.sessions.lock().await;
 
@@ -185,6 +239,11 @@ impl GeoRuggineService for GeoRuggineServer {
         &self,
         _request: Request<StartTripRequest>,
     ) -> Result<Response<StartTripResponse>, Status> {
+        /*
+         * Implementazione ancora temporanea.
+         * La gestione reale del trip verrà integrata
+         * quando sarà disponibile la relativa logica.
+         */
         Ok(Response::new(StartTripResponse {
             success: true,
             message: "Trip iniziato".to_string(),
@@ -198,17 +257,27 @@ impl GeoRuggineService for GeoRuggineServer {
     ) -> Result<Response<Ack>, Status> {
         let data = request.into_inner();
 
+        /*
+         * Convertiamo latitude e longitude ricevute tramite gRPC
+         * nella struttura Coordinate utilizzata dalla macchina a stati.
+         */
         let coordinate = Coordinate::new(
             data.latitude,
             data.longitude,
         );
 
-        // Ricaviamo lo user_id reale dal session_token.
+        /*
+         * Identifichiamo l'utente a partire dal session_token.
+         *
+         * Non usiamo più trip_id come user_id:
+         * trip_id e user_id rappresentano due entità diverse.
+         */
         let user_id = {
             let sessions = self.sessions.lock().await;
 
             match sessions.get(&data.session_token) {
                 Some(user_id) => *user_id,
+
                 None => {
                     return Err(Status::unauthenticated(
                         "Sessione non valida o scaduta"
@@ -217,14 +286,54 @@ impl GeoRuggineService for GeoRuggineServer {
             }
         };
 
+        /*
+         * Accediamo allo stato runtime condiviso.
+         */
         let mut state = self.state.lock().await;
 
+        /*
+         * Recuperiamo lo stato dell'utente.
+         * Se l'utente non era ancora presente nel ServerState,
+         * viene creato automaticamente.
+         */
         let user = state.get_or_create_user(user_id);
 
-        // Associazione tra utente e viaggio corrente.
+        /*
+         * Associamo all'utente il viaggio corrente.
+         *
+         * Questa parte potrà essere raffinata quando sarà
+         * completata la gestione definitiva di StartTrip/EndTrip.
+         */
         user.current_trip_id = Some(data.trip_id);
 
-        let status = user.update_position(coordinate);
+        /*
+         * Aggiorniamo la posizione e contemporaneamente
+         * verifichiamo se è avvenuta una vera transizione
+         * della macchina a stati.
+         *
+         * Ad esempio:
+         * DISCONNECTED -> MOVING
+         * MOVING -> STOPPED
+         * STOPPED -> MOVING
+         */
+        let (status, transition) =
+            user.update_position_with_transition(coordinate);
+
+        /*
+         * Se lo stato è realmente cambiato, registriamo
+         * per ora la transizione nel log del server.
+         *
+         * Successivamente questa stessa informazione verrà
+         * utilizzata per inserire un record in status_event.
+         */
+        if let Some(transition) = transition {
+            println!(
+                "Cambio stato user_id {}: {:?} -> {:?}",
+                user_id,
+                transition.from,
+                transition.to
+            );
+        }
 
         println!(
             "Posizione ricevuta - user_id: {}, trip_id: {}, lat: {}, long: {}, stato: {:?}",
@@ -248,6 +357,10 @@ impl GeoRuggineService for GeoRuggineServer {
         &self,
         _request: Request<EndTripRequest>,
     ) -> Result<Response<Ack>, Status> {
+        /*
+         * Implementazione ancora temporanea.
+         * Verrà collegata alla gestione definitiva dei viaggi.
+         */
         Ok(Response::new(Ack {
             success: true,
             message: "Trip terminato".to_string(),
@@ -259,12 +372,20 @@ impl GeoRuggineService for GeoRuggineServer {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address = "127.0.0.1:50051".parse()?;
 
+    /*
+     * Stato runtime condiviso tra:
+     * - RPC del server;
+     * - watchdog per le disconnessioni.
+     */
     let state = Arc::new(
         Mutex::new(
             ServerState::new()
         )
     );
 
+    /*
+     * Mappa condivisa delle sessioni attive.
+     */
     let sessions = Arc::new(
         Mutex::new(
             HashMap::new()
@@ -272,14 +393,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     /*
-     * Copia dell'Arc che punta allo stesso ServerState.
-     * Viene usata dal task periodico che controlla
-     * se qualche client ha smesso di inviare posizioni.
+     * Arc::clone non crea una copia del ServerState.
+     *
+     * Crea un nuovo riferimento allo stesso oggetto condiviso,
+     * che può quindi essere utilizzato dal task watchdog
+     * senza sottrarre state al servizio gRPC.
      */
     let state_for_watchdog = Arc::clone(&state);
 
+    /*
+     * Task asincrono indipendente dal server gRPC.
+     *
+     * Il suo compito è controllare periodicamente se
+     * qualche utente ha smesso di inviare posizioni.
+     */
     tokio::spawn(async move {
-        // Il controllo viene eseguito ogni 5 secondi.
+        /*
+         * Eseguiamo il controllo ogni 5 secondi.
+         *
+         * Questo non significa che il timeout sia 5 secondi:
+         * semplicemente il watchdog verifica periodicamente
+         * la situazione degli utenti.
+         */
         let mut interval =
             tokio::time::interval(Duration::from_secs(5));
 
@@ -290,16 +425,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             /*
              * Le posizioni sono attese ogni 30 secondi.
-             * Usiamo 40 secondi come timeout per lasciare
-             * una piccola tolleranza a ritardi di rete
-             * o scheduling.
+             *
+             * Utilizziamo un timeout di 40 secondi per introdurre
+             * una piccola tolleranza rispetto a eventuali ritardi
+             * di rete o scheduling.
+             *
+             * Il metodo restituisce esclusivamente le vere
+             * transizioni verso DISCONNECTED.
              */
-            state.check_disconnected_users(
-                Duration::from_secs(40)
-            );
+            let transitions =
+                state.check_disconnected_users_with_transitions(
+                    Duration::from_secs(40)
+                );
+
+            /*
+             * Se un utente ha cambiato stato, per ora registriamo
+             * la transizione nel log del server.
+             *
+             * Più avanti questi eventi saranno persistiti
+             * nella tabella status_event.
+             */
+            for (user_id, transition) in transitions {
+                println!(
+                    "Cambio stato user_id {}: {:?} -> {:?}",
+                    user_id,
+                    transition.from,
+                    transition.to
+                );
+            }
         }
     });
 
+    /*
+     * Il servizio gRPC riceve gli stessi Arc creati sopra:
+     * quindi RPC e watchdog lavorano sullo stesso stato.
+     */
     let service = GeoRuggineServer {
         state,
         sessions,
@@ -323,6 +483,10 @@ mod tests {
 
     #[test]
     fn generated_session_token_is_not_empty() {
+        /*
+         * Un token di sessione generato correttamente
+         * non deve mai essere vuoto.
+         */
         let token = generate_session_token();
 
         assert!(!token.is_empty());
@@ -330,6 +494,10 @@ mod tests {
 
     #[test]
     fn generated_session_tokens_are_different() {
+        /*
+         * Due generazioni consecutive devono produrre
+         * token differenti.
+         */
         let token1 = generate_session_token();
         let token2 = generate_session_token();
 
