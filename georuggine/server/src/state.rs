@@ -8,6 +8,15 @@ pub enum UserStatus {
     Moving,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusTransition {
+    // Stato precedente dell'utente.
+    pub from: UserStatus,
+
+    // Nuovo stato dell'utente dopo l'aggiornamento.
+    pub to: UserStatus,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coordinate {
     pub lat: f64,
@@ -22,20 +31,24 @@ impl Coordinate {
 
 #[derive(Debug)]
 pub struct ConnectedUser {
-    pub user_id: i64,
     pub current_status: UserStatus,
     pub current_trip_id: Option<i64>,
     pub last_position: Option<Coordinate>,
+
+    // Istante dell'ultima variazione effettiva di posizione.
+    // Serve per stabilire quando un utente passa da MOVING a STOPPED.
     pub last_position_change_time: Instant,
+
+    // Istante dell'ultimo aggiornamento ricevuto dal client.
+    // Serve per stabilire quando un utente deve essere considerato DISCONNECTED.
     pub last_position_received_time: Instant,
 }
 
 impl ConnectedUser {
-    pub fn new(user_id: i64) -> Self {
+    pub fn new() -> Self {
         let now = Instant::now();
 
         Self {
-            user_id,
             current_status: UserStatus::Disconnected,
             current_trip_id: None,
             last_position: None,
@@ -47,14 +60,16 @@ impl ConnectedUser {
     pub fn update_position(&mut self, new_position: Coordinate) -> UserStatus {
         let now = Instant::now();
 
-        // Ogni volta che riceviamo una posizione,
-        // aggiorniamo il momento dell'ultimo messaggio ricevuto.
+        // Ogni posizione ricevuta conferma che il client sta ancora comunicando.
         self.last_position_received_time = now;
 
         match self.last_position {
             None => {
-                // Prima posizione ricevuta:
-                // consideriamo il veicolo in movimento.
+                /*
+                 * Prima posizione ricevuta:
+                 * non abbiamo ancora una posizione precedente da confrontare,
+                 * quindi consideriamo il veicolo in movimento.
+                 */
                 self.last_position = Some(new_position);
                 self.last_position_change_time = now;
                 self.current_status = UserStatus::Moving;
@@ -62,16 +77,20 @@ impl ConnectedUser {
 
             Some(previous_position) => {
                 if previous_position != new_position {
-                    // La posizione è cambiata:
-                    // il veicolo è in movimento.
+                    /*
+                     * La posizione è cambiata:
+                     * il veicolo è in movimento.
+                     */
                     self.last_position = Some(new_position);
                     self.last_position_change_time = now;
                     self.current_status = UserStatus::Moving;
                 } else if now.duration_since(self.last_position_change_time)
                     >= Duration::from_secs(180)
                 {
-                    // La posizione non cambia da almeno 3 minuti:
-                    // il veicolo viene considerato fermo.
+                    /*
+                     * La posizione non cambia da almeno 3 minuti:
+                     * il veicolo viene considerato fermo.
+                     */
                     self.current_status = UserStatus::Stopped;
                 }
             }
@@ -79,10 +98,88 @@ impl ConnectedUser {
 
         self.current_status
     }
+
+    pub fn update_position_with_transition(
+        &mut self,
+        new_position: Coordinate,
+    ) -> (UserStatus, Option<StatusTransition>) {
+        /*
+         * Salviamo lo stato prima dell'aggiornamento per poter capire
+         * se la nuova posizione ha prodotto un vero cambio di stato.
+         */
+        let previous_status = self.current_status;
+
+        let new_status = self.update_position(new_position);
+
+        /*
+         * Generiamo una transizione solo se lo stato è realmente cambiato.
+         *
+         * Esempio:
+         * MOVING -> MOVING non produce alcun evento.
+         * MOVING -> STOPPED produce invece una transizione.
+         */
+        let transition = if previous_status != new_status {
+            Some(StatusTransition {
+                from: previous_status,
+                to: new_status,
+            })
+        } else {
+            None
+        };
+
+        (new_status, transition)
+    }
+
+    pub fn check_disconnected(&mut self, timeout: Duration) -> UserStatus {
+        let now = Instant::now();
+
+        /*
+         * Se non riceviamo aggiornamenti entro il timeout,
+         * il client viene considerato disconnesso.
+         */
+        if now.duration_since(self.last_position_received_time) >= timeout {
+            self.current_status = UserStatus::Disconnected;
+        }
+
+        self.current_status
+    }
+
+    pub fn check_disconnected_with_transition(
+        &mut self,
+        timeout: Duration,
+    ) -> (UserStatus, Option<StatusTransition>) {
+        /*
+         * Salviamo lo stato precedente per verificare
+         * se il controllo del timeout genera una transizione.
+         */
+        let previous_status = self.current_status;
+
+        let new_status = self.check_disconnected(timeout);
+
+        /*
+         * Se l'utente era già DISCONNECTED non produciamo
+         * una nuova transizione ad ogni controllo del watchdog.
+         */
+        let transition = if previous_status != new_status {
+            Some(StatusTransition {
+                from: previous_status,
+                to: new_status,
+            })
+        } else {
+            None
+        };
+
+        (new_status, transition)
+    }
 }
 
 #[derive(Debug, Default)]
 pub struct ServerState {
+    /*
+     * Lo user_id viene usato direttamente come chiave della HashMap.
+     *
+     * Non è quindi necessario memorizzarlo anche dentro ConnectedUser.
+     */
     pub connected_users: HashMap<i64, ConnectedUser>,
 }
 
@@ -94,31 +191,43 @@ impl ServerState {
     }
 
     pub fn get_or_create_user(&mut self, user_id: i64) -> &mut ConnectedUser {
+        /*
+         * Se l'utente è già presente restituiamo il suo stato runtime.
+         * Altrimenti creiamo una nuova entry inizialmente DISCONNECTED.
+         */
         self.connected_users
             .entry(user_id)
-            .or_insert_with(|| ConnectedUser::new(user_id))
+            .or_insert_with(ConnectedUser::new)
     }
 
-    pub fn update_user_position(
+    pub fn check_disconnected_users_with_transitions(
         &mut self,
-        user_id: i64,
-        new_position: Coordinate,
-    ) -> UserStatus {
-        let user = self.get_or_create_user(user_id);
+        timeout: Duration,
+    ) -> Vec<(i64, StatusTransition)> {
+        /*
+         * Raccogliamo solo i cambi di stato realmente avvenuti.
+         *
+         * Ogni elemento contiene:
+         * - user_id dell'utente;
+         * - transizione rilevata.
+         *
+         * Questa informazione verrà successivamente utilizzata
+         * per salvare gli eventi nella tabella status_event.
+         */
+        let mut transitions = Vec::new();
 
-        user.update_position(new_position)
-    }
+        for (user_id, user) in self.connected_users.iter_mut() {
+            let (_, transition) =
+                user.check_disconnected_with_transition(timeout);
 
-    pub fn get_user_status(
-        &self,
-        user_id: i64,
-    ) -> Option<UserStatus> {
-        self.connected_users
-            .get(&user_id)
-            .map(|user| user.current_status)
+            if let Some(transition) = transition {
+                transitions.push((*user_id, transition));
+            }
+        }
+
+        transitions
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -126,7 +235,7 @@ mod tests {
 
     #[test]
     fn new_user_starts_disconnected() {
-        let user = ConnectedUser::new(1);
+        let user = ConnectedUser::new();
 
         assert_eq!(
             user.current_status,
@@ -136,7 +245,7 @@ mod tests {
 
     #[test]
     fn first_position_sets_moving() {
-        let mut user = ConnectedUser::new(1);
+        let mut user = ConnectedUser::new();
 
         let pos = Coordinate::new(45.0703, 7.6869);
 
@@ -155,7 +264,7 @@ mod tests {
 
     #[test]
     fn changed_position_keeps_user_moving() {
-        let mut user = ConnectedUser::new(1);
+        let mut user = ConnectedUser::new();
 
         let pos1 = Coordinate::new(45.0703, 7.6869);
         let pos2 = Coordinate::new(45.0704, 7.6870);
@@ -177,7 +286,7 @@ mod tests {
 
     #[test]
     fn unchanged_position_before_three_minutes_keeps_user_moving() {
-        let mut user = ConnectedUser::new(1);
+        let mut user = ConnectedUser::new();
 
         let pos = Coordinate::new(45.0703, 7.6869);
 
@@ -193,14 +302,13 @@ mod tests {
 
     #[test]
     fn unchanged_position_for_three_minutes_sets_stopped() {
-        let mut user = ConnectedUser::new(1);
+        let mut user = ConnectedUser::new();
 
         let pos = Coordinate::new(45.0703, 7.6869);
 
         user.update_position(pos);
 
-        // Simuliamo il passaggio di oltre 3 minuti
-        // senza aspettare realmente 180 secondi.
+        // Simuliamo più di 3 minuti senza movimento.
         user.last_position_change_time =
             Instant::now() - Duration::from_secs(181);
 
@@ -214,14 +322,14 @@ mod tests {
 
     #[test]
     fn stopped_user_becomes_moving_when_position_changes() {
-        let mut user = ConnectedUser::new(1);
+        let mut user = ConnectedUser::new();
 
         let pos1 = Coordinate::new(45.0703, 7.6869);
         let pos2 = Coordinate::new(45.0704, 7.6870);
 
         user.update_position(pos1);
 
-        // Simuliamo una sosta superiore a 3 minuti.
+        // Simuliamo una sosta superiore ai 3 minuti.
         user.last_position_change_time =
             Instant::now() - Duration::from_secs(181);
 
@@ -238,10 +346,49 @@ mod tests {
             status,
             UserStatus::Moving
         );
+    }
+
+    #[test]
+    fn user_becomes_disconnected_after_timeout() {
+        let mut user = ConnectedUser::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        user.update_position(pos);
+
+        // Simuliamo più di 40 secondi senza aggiornamenti.
+        user.last_position_received_time =
+            Instant::now() - Duration::from_secs(41);
+
+        let status = user.check_disconnected(
+            Duration::from_secs(40)
+        );
 
         assert_eq!(
-            user.last_position,
-            Some(pos2)
+            status,
+            UserStatus::Disconnected
+        );
+    }
+
+    #[test]
+    fn user_does_not_disconnect_before_timeout() {
+        let mut user = ConnectedUser::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        user.update_position(pos);
+
+        // Dopo soli 20 secondi il client deve essere ancora attivo.
+        user.last_position_received_time =
+            Instant::now() - Duration::from_secs(20);
+
+        let status = user.check_disconnected(
+            Duration::from_secs(40)
+        );
+
+        assert_eq!(
+            status,
+            UserStatus::Moving
         );
     }
 
@@ -251,11 +398,17 @@ mod tests {
 
         let pos = Coordinate::new(45.0703, 7.6869);
 
-        let status = state.update_user_position(1, pos);
+        let user = state.get_or_create_user(1);
+        let status = user.update_position(pos);
 
-        assert_eq!(status, UserStatus::Moving);
+        assert_eq!(
+            status,
+            UserStatus::Moving
+        );
 
-        assert!(state.connected_users.contains_key(&1));
+        assert!(
+            state.connected_users.contains_key(&1)
+        );
     }
 
     #[test]
@@ -265,23 +418,233 @@ mod tests {
         let pos1 = Coordinate::new(45.0703, 7.6869);
         let pos2 = Coordinate::new(45.0704, 7.6870);
 
-        state.update_user_position(1, pos1);
+        {
+            let user = state.get_or_create_user(1);
+            user.update_position(pos1);
+        }
 
-        let status = state.update_user_position(1, pos2);
+        {
+            let user = state.get_or_create_user(1);
+            let status = user.update_position(pos2);
 
-        assert_eq!(status, UserStatus::Moving);
+            assert_eq!(
+                status,
+                UserStatus::Moving
+            );
+        }
+
+        let user = state.connected_users
+            .get(&1)
+            .unwrap();
 
         assert_eq!(
-            state.get_user_status(1),
-            Some(UserStatus::Moving)
+            user.current_status,
+            UserStatus::Moving
+        );
+
+        assert_eq!(
+            user.last_position,
+            Some(pos2)
+        );
+    }
+
+    #[test]
+    fn server_state_marks_inactive_users_as_disconnected() {
+        let mut state = ServerState::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        {
+            let user = state.get_or_create_user(1);
+            user.update_position(pos);
+
+            // Simuliamo un client che non invia più aggiornamenti.
+            user.last_position_received_time =
+                Instant::now() - Duration::from_secs(41);
+        }
+
+        let transitions =
+            state.check_disconnected_users_with_transitions(
+                Duration::from_secs(40)
+            );
+
+        assert_eq!(
+            transitions.len(),
+            1
         );
 
         assert_eq!(
             state.connected_users
                 .get(&1)
                 .unwrap()
-                .last_position,
-            Some(pos2)
+                .current_status,
+            UserStatus::Disconnected
+        );
+    }
+
+    #[test]
+    fn first_position_generates_disconnected_to_moving_transition() {
+        /*
+         * Un nuovo utente parte da DISCONNECTED.
+         * La prima posizione deve quindi generare:
+         * DISCONNECTED -> MOVING.
+         */
+        let mut user = ConnectedUser::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        let (status, transition) =
+            user.update_position_with_transition(pos);
+
+        assert_eq!(
+            status,
+            UserStatus::Moving
+        );
+
+        assert_eq!(
+            transition,
+            Some(StatusTransition {
+                from: UserStatus::Disconnected,
+                to: UserStatus::Moving,
+            })
+        );
+    }
+
+    #[test]
+    fn moving_to_moving_does_not_generate_transition() {
+        /*
+         * L'utente è già MOVING.
+         * Una nuova posizione diversa mantiene lo stesso stato,
+         * quindi non deve essere prodotto alcun evento.
+         */
+        let mut user = ConnectedUser::new();
+
+        let pos1 = Coordinate::new(45.0703, 7.6869);
+        let pos2 = Coordinate::new(45.0704, 7.6870);
+
+        user.update_position(pos1);
+
+        let (status, transition) =
+            user.update_position_with_transition(pos2);
+
+        assert_eq!(
+            status,
+            UserStatus::Moving
+        );
+
+        assert_eq!(
+            transition,
+            None
+        );
+    }
+
+    #[test]
+    fn moving_to_stopped_generates_transition() {
+        /*
+         * Simuliamo almeno 3 minuti senza variazione di posizione.
+         * Deve essere rilevata MOVING -> STOPPED.
+         */
+        let mut user = ConnectedUser::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        user.update_position(pos);
+
+        user.last_position_change_time =
+            Instant::now() - Duration::from_secs(181);
+
+        let (status, transition) =
+            user.update_position_with_transition(pos);
+
+        assert_eq!(
+            status,
+            UserStatus::Stopped
+        );
+
+        assert_eq!(
+            transition,
+            Some(StatusTransition {
+                from: UserStatus::Moving,
+                to: UserStatus::Stopped,
+            })
+        );
+    }
+
+    #[test]
+    fn stopped_to_moving_generates_transition() {
+        /*
+         * Dopo una sosta, una nuova posizione diversa
+         * deve produrre STOPPED -> MOVING.
+         */
+        let mut user = ConnectedUser::new();
+
+        let pos1 = Coordinate::new(45.0703, 7.6869);
+        let pos2 = Coordinate::new(45.0704, 7.6870);
+
+        user.update_position(pos1);
+
+        user.last_position_change_time =
+            Instant::now() - Duration::from_secs(181);
+
+        user.update_position(pos1);
+
+        let (status, transition) =
+            user.update_position_with_transition(pos2);
+
+        assert_eq!(
+            status,
+            UserStatus::Moving
+        );
+
+        assert_eq!(
+            transition,
+            Some(StatusTransition {
+                from: UserStatus::Stopped,
+                to: UserStatus::Moving,
+            })
+        );
+    }
+
+    #[test]
+    fn timeout_generates_moving_to_disconnected_transition() {
+        /*
+         * Simuliamo un utente MOVING che non invia più posizioni
+         * oltre il timeout previsto.
+         *
+         * Il watchdog deve rilevare:
+         * MOVING -> DISCONNECTED.
+         */
+        let mut state = ServerState::new();
+
+        let pos = Coordinate::new(45.0703, 7.6869);
+
+        {
+            let user = state.get_or_create_user(1);
+            user.update_position(pos);
+
+            user.last_position_received_time =
+                Instant::now() - Duration::from_secs(41);
+        }
+
+        let transitions =
+            state.check_disconnected_users_with_transitions(
+                Duration::from_secs(40)
+            );
+
+        assert_eq!(
+            transitions.len(),
+            1
+        );
+
+        assert_eq!(
+            transitions[0],
+            (
+                1,
+                StatusTransition {
+                    from: UserStatus::Moving,
+                    to: UserStatus::Disconnected,
+                }
+            )
         );
     }
 }
