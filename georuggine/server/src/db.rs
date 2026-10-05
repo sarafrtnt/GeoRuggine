@@ -1,7 +1,26 @@
 use rusqlite::{params, Connection, Result};
 
+/*
+ * Permette di aprire una connessione SQLite specificando
+ * esplicitamente il percorso del database.
+ *
+ * In questo modo il server può usare il database reale
+ * durante l'esecuzione normale e un database temporaneo
+ * durante gli integration test, senza modificare la logica
+ * delle RPC.
+ */
+pub fn open_connection_at(
+    path: &str,
+) -> Result<Connection> {
+    Connection::open(path)
+}
+
+/*
+ * Mantiene il comportamento standard del server:
+ * apre il database reale del progetto.
+ */
 pub fn open_connection() -> Result<Connection> {
-    Connection::open("../data/georuggineDB.db")
+    open_connection_at("../data/georuggineDB.db")
 }
 
 pub fn create_user(
@@ -80,4 +99,3 @@ pub fn end_trip(
     // se una riga è stata aggiornata, vuol dire che il trip esisteva ed è stato chiuso correttamente
     Ok(rows_updated == 1) 
 }
-
