@@ -32,4 +32,12 @@ impl ClientState {
             current_position: start_pos     // campo valorizzato in fase di creazione dal generatore RandomWalker
         }   
     }
+
+    pub fn start_trip(&mut self, trip_id: i64) {
+        self.current_trip_id = Some(trip_id);
+    }
+
+    pub fn end_trip(&mut self) {
+        self.current_trip_id = None;
+    }
 }

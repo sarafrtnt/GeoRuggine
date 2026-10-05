@@ -2,11 +2,14 @@ mod state;
 mod randomwalker;
 
 use std::io::{self, Write};
+use crate::state::{ClientState, Coordinate};
 
 use proto::georuggine::{
     geo_ruggine_service_client::GeoRuggineServiceClient,
     LoginRequest,
     RegisterRequest,
+    StartTripRequest,
+    EndTripRequest,
 };
 
 #[tokio::main]
