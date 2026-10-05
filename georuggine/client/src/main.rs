@@ -20,6 +20,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Connesso al server");
 
+    //creazione dello stato client con posizione iniziale (0.0, 0.0)
+    // CLAUDIA DEVE VEDERLO
+    // !!!!!
+    let mut client_state = ClientState::new(
+        Coordinate::new(0.0, 0.0)
+    );
+
     println!("\nScegli un'operazione:");
     println!("1 - Registrazione");
     println!("2 - Login");
@@ -72,12 +79,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         "2" => {
             let request = tonic::Request::new(LoginRequest {
-                username,
+                username: username.clone(),
                 password,
             });
 
             let response = client.login(request).await?;
             let data = response.into_inner();
+
+            //gestione del fallimento del login: se il login fallisce il programma non prosegue
+            if !data.success {
+                println!("\n--- LOGIN ---");
+                println!("success: {}", data.success);
+                println!("message: {}", data.message);
+
+                return Ok(());
+            }
+
+            //salvataggio dei dati di sessione nello stato del client
+            client_state.user_id = Some(data.user_id);
+            client_state.username = Some(username.clone());
+            client_state.session_token = Some(data.session_token.clone());
 
             println!("\n--- LOGIN ---");
             println!("success: {}", data.success);
