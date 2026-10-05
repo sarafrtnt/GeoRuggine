@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:15-alpine
+
+    environment:
+      POSTGRES_USER: georuggine_user
+      POSTGRES_PASSWORD: georuggine_password
+      POSTGRES_DB: georuggine_db
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./migrations/v1_initial_schema.sql:/docker-entrypoint-initdb.d/v1_initial_schema.sql:ro
+
+volumes:
+  postgres_data:
