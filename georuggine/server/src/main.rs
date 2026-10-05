@@ -1,9 +1,9 @@
 use std::{
-    collections::HashMap,
     sync::Arc,
     time::Duration,
 };
 
+use sqlx::PgPool;
 use tokio::sync::Mutex;
 use tonic::transport::Server;
 
@@ -11,118 +11,242 @@ use proto::georuggine::
     geo_ruggine_service_server::GeoRuggineServiceServer;
 
 use server::{
-    service::GeoRuggineServer,
+    controllers::georuggine_controller::GeoRuggineController,
+    repositories::{
+        position_repository::PositionRepository,
+        status_repository::StatusRepository,
+        trip_repository::TripRepository,
+        user_repository::UserRepository,
+    },
+    services::{
+        auth_service::AuthService,
+        tracking_service::TrackingService,
+        trip_service::TripService,
+    },
     state::ServerState,
 };
 
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let address = "127.0.0.1:50051".parse()?;
-
     /*
-     * Stato runtime condiviso tra:
-     * - RPC del server;
-     * - watchdog per le disconnessioni.
+     * Connessione a PostgreSQL.
      */
-    let state = Arc::new(
-        Mutex::new(
-            ServerState::new()
-        )
-    );
+    let database_url =
+        "postgresql://georuggine_user:georuggine_password@localhost:5432/georuggine_db";
+
+    let pool =
+        PgPool::connect(database_url)
+            .await?;
+
+    println!("Connessione a PostgreSQL riuscita");
+
 
     /*
-     * Mappa condivisa delle sessioni attive.
+     * Repository.
      */
-    let sessions = Arc::new(
-        Mutex::new(
-            HashMap::new()
-        )
-    );
+    let user_repository =
+        UserRepository::new(
+            pool.clone()
+        );
+
+    let trip_repository =
+        TripRepository::new(
+            pool.clone()
+        );
+
+    let position_repository =
+        PositionRepository::new(
+            pool.clone()
+        );
+
+    let status_repository =
+        StatusRepository::new(
+            pool.clone()
+        );
+
 
     /*
-     * Arc::clone non crea una copia del ServerState.
+     * Service.
+     */
+    let auth_service =
+        Arc::new(
+            AuthService::new(
+                user_repository
+            )
+        );
+
+    let trip_service =
+        Arc::new(
+            TripService::new(
+                trip_repository
+            )
+        );
+
+    let tracking_service =
+        Arc::new(
+            TrackingService::new(
+                position_repository,
+                status_repository,
+            )
+        );
+
+
+    /*
+     * Stato runtime condiviso.
+     */
+    let state =
+        Arc::new(
+            Mutex::new(
+                ServerState::new()
+            )
+        );
+
+
+    /*
+     * Cloni usati dal watchdog.
+     */
+    let state_for_watchdog =
+        Arc::clone(&state);
+
+    let tracking_service_for_watchdog =
+        Arc::clone(&tracking_service);
+
+
+    /*
+     * Watchdog asincrono.
      *
-     * Crea un nuovo riferimento allo stesso oggetto condiviso,
-     * che può quindi essere utilizzato dal task watchdog
-     * senza sottrarre state al servizio gRPC.
-     */
-    let state_for_watchdog = Arc::clone(&state);
-
-    /*
-     * Task asincrono indipendente dal server gRPC.
-     *
-     * Il suo compito è controllare periodicamente se
-     * qualche utente ha smesso di inviare posizioni.
+     * Ogni 5 secondi verifica se qualche utente
+     * non sta più inviando aggiornamenti.
      */
     tokio::spawn(async move {
-        /*
-         * Eseguiamo il controllo ogni 5 secondi.
-         *
-         * Questo non significa che il timeout sia 5 secondi:
-         * semplicemente il watchdog verifica periodicamente
-         * la situazione degli utenti.
-         */
         let mut interval =
-            tokio::time::interval(Duration::from_secs(5));
+            tokio::time::interval(
+                Duration::from_secs(5)
+            );
 
         loop {
             interval.tick().await;
 
-            let mut state = state_for_watchdog.lock().await;
+            /*
+             * Calcoliamo le transizioni runtime.
+             *
+             * Il lock viene rilasciato subito dopo,
+             * prima di effettuare operazioni sul DB.
+             */
+            let transitions = {
+                let mut state =
+                    state_for_watchdog
+                        .lock()
+                        .await;
+
+                state
+                    .check_disconnected_users_with_transitions(
+                        Duration::from_secs(40)
+                    )
+            };
+
 
             /*
-             * Le posizioni sono attese ogni 30 secondi.
-             *
-             * Utilizziamo un timeout di 40 secondi per introdurre
-             * una piccola tolleranza rispetto a eventuali ritardi
-             * di rete o scheduling.
-             *
-             * Il metodo restituisce esclusivamente le vere
-             * transizioni verso DISCONNECTED.
+             * Persistiamo le transizioni.
              */
-            let transitions =
-                state.check_disconnected_users_with_transitions(
-                    Duration::from_secs(40)
-                );
-
-            /*
-             * Se un utente ha cambiato stato, per ora registriamo
-             * la transizione nel log del server.
-             *
-             * Più avanti questi eventi saranno persistiti
-             * nella tabella status_event.
-             */
-            for (user_id, transition) in transitions {
+            for (user_id, transition)
+                in transitions
+            {
                 println!(
                     "Cambio stato user_id {}: {:?} -> {:?}",
                     user_id,
                     transition.from,
                     transition.to
                 );
+
+
+                /*
+                 * Recuperiamo il trip attivo
+                 * associato all'utente.
+                 */
+                let trip_id = {
+                    let mut state =
+                        state_for_watchdog
+                            .lock()
+                            .await;
+
+                    let user =
+                        state
+                            .get_or_create_user(
+                                user_id
+                            );
+
+                    user.current_trip_id
+                };
+
+
+                /*
+                 * Se l'utente ha un trip attivo,
+                 * persistiamo il nuovo stato.
+                 */
+                if let Some(trip_id) =
+                    trip_id
+                {
+                    let status =
+                        format!(
+                            "{:?}",
+                            transition.to
+                        );
+
+                    if let Err(error) =
+                        tracking_service_for_watchdog
+                            .save_status_event(
+                                trip_id,
+                                &status,
+                            )
+                            .await
+                    {
+                        eprintln!(
+                            "Errore nel salvataggio dello stato {:?} per user_id {}: {}",
+                            transition.to,
+                            user_id,
+                            error
+                        );
+                    }
+                }
             }
         }
     });
 
-    /*
-     * Il servizio gRPC riceve gli stessi Arc creati sopra:
-     * quindi RPC e watchdog lavorano sullo stesso stato.
-     */
-    let service = GeoRuggineServer {
-        state,
-        sessions,
-        db_path: "../data/georuggineDB.db".to_string(),
-    };
 
-    println!("Server avviato su {}", address);
+    /*
+     * Controller gRPC.
+     */
+    let controller =
+        GeoRuggineController::new(
+            state,
+            auth_service,
+            trip_service,
+            tracking_service,
+        );
+
+
+    let address =
+        "127.0.0.1:50051"
+            .parse()?;
+
+
+    println!(
+        "Server GeoRuggine avviato su {}",
+        address
+    );
+
 
     Server::builder()
         .add_service(
-            GeoRuggineServiceServer::new(service)
+            GeoRuggineServiceServer::new(
+                controller
+            )
         )
         .serve(address)
         .await?;
 
+
     Ok(())
 }
-

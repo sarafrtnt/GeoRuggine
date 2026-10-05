@@ -1,12 +1,16 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use uuid::Uuid;
+
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserStatus {
     Disconnected,
     Stopped,
     Moving,
 }
+
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatusTransition {
@@ -17,11 +21,13 @@ pub struct StatusTransition {
     pub to: UserStatus,
 }
 
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Coordinate {
     pub lat: f64,
     pub long: f64,
 }
+
 
 impl Coordinate {
     pub fn new(lat: f64, long: f64) -> Self {
@@ -29,10 +35,14 @@ impl Coordinate {
     }
 }
 
+
 #[derive(Debug)]
 pub struct ConnectedUser {
     pub current_status: UserStatus,
-    pub current_trip_id: Option<i64>,
+
+    // UUID del trip attualmente attivo.
+    pub current_trip_id: Option<Uuid>,
+
     pub last_position: Option<Coordinate>,
 
     // Istante dell'ultima variazione effettiva di posizione.
@@ -43,6 +53,7 @@ pub struct ConnectedUser {
     // Serve per stabilire quando un utente deve essere considerato DISCONNECTED.
     pub last_position_received_time: Instant,
 }
+
 
 impl ConnectedUser {
     pub fn new() -> Self {
@@ -57,7 +68,11 @@ impl ConnectedUser {
         }
     }
 
-    pub fn update_position(&mut self, new_position: Coordinate) -> UserStatus {
+
+    pub fn update_position(
+        &mut self,
+        new_position: Coordinate,
+    ) -> UserStatus {
         let now = Instant::now();
 
         // Ogni posizione ricevuta conferma che il client sta ancora comunicando.
@@ -99,6 +114,7 @@ impl ConnectedUser {
         self.current_status
     }
 
+
     pub fn update_position_with_transition(
         &mut self,
         new_position: Coordinate,
@@ -130,7 +146,11 @@ impl ConnectedUser {
         (new_status, transition)
     }
 
-    pub fn check_disconnected(&mut self, timeout: Duration) -> UserStatus {
+
+    pub fn check_disconnected(
+        &mut self,
+        timeout: Duration,
+    ) -> UserStatus {
         let now = Instant::now();
 
         /*
@@ -143,6 +163,7 @@ impl ConnectedUser {
 
         self.current_status
     }
+
 
     pub fn check_disconnected_with_transition(
         &mut self,
@@ -173,15 +194,19 @@ impl ConnectedUser {
     }
 }
 
+
 #[derive(Debug, Default)]
 pub struct ServerState {
     /*
      * Lo user_id viene usato direttamente come chiave della HashMap.
      *
      * Non è quindi necessario memorizzarlo anche dentro ConnectedUser.
+     *
+     * Dopo la migrazione PostgreSQL lo user_id è un UUID.
      */
-    pub connected_users: HashMap<i64, ConnectedUser>,
+    pub connected_users: HashMap<Uuid, ConnectedUser>,
 }
+
 
 impl ServerState {
     pub fn new() -> Self {
@@ -190,7 +215,11 @@ impl ServerState {
         }
     }
 
-    pub fn get_or_create_user(&mut self, user_id: i64) -> &mut ConnectedUser {
+
+    pub fn get_or_create_user(
+        &mut self,
+        user_id: Uuid,
+    ) -> &mut ConnectedUser {
         /*
          * Se l'utente è già presente restituiamo il suo stato runtime.
          * Altrimenti creiamo una nuova entry inizialmente DISCONNECTED.
@@ -200,15 +229,16 @@ impl ServerState {
             .or_insert_with(ConnectedUser::new)
     }
 
+
     pub fn check_disconnected_users_with_transitions(
         &mut self,
         timeout: Duration,
-    ) -> Vec<(i64, StatusTransition)> {
+    ) -> Vec<(Uuid, StatusTransition)> {
         /*
          * Raccogliamo solo i cambi di stato realmente avvenuti.
          *
          * Ogni elemento contiene:
-         * - user_id dell'utente;
+         * - UUID dell'utente;
          * - transizione rilevata.
          *
          * Questa informazione verrà successivamente utilizzata
@@ -229,9 +259,22 @@ impl ServerState {
     }
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    /*
+     * Genera UUID deterministici per i test.
+     *
+     * Evitiamo Uuid::new_v4() per rendere i test
+     * completamente riproducibili.
+     */
+    fn test_uuid(value: u128) -> Uuid {
+        Uuid::from_u128(value)
+    }
+
 
     #[test]
     fn new_user_starts_disconnected() {
@@ -242,6 +285,7 @@ mod tests {
             UserStatus::Disconnected
         );
     }
+
 
     #[test]
     fn first_position_sets_moving() {
@@ -261,6 +305,7 @@ mod tests {
             Some(pos)
         );
     }
+
 
     #[test]
     fn changed_position_keeps_user_moving() {
@@ -284,6 +329,7 @@ mod tests {
         );
     }
 
+
     #[test]
     fn unchanged_position_before_three_minutes_keeps_user_moving() {
         let mut user = ConnectedUser::new();
@@ -299,6 +345,7 @@ mod tests {
             UserStatus::Moving
         );
     }
+
 
     #[test]
     fn unchanged_position_for_three_minutes_sets_stopped() {
@@ -319,6 +366,7 @@ mod tests {
             UserStatus::Stopped
         );
     }
+
 
     #[test]
     fn stopped_user_becomes_moving_when_position_changes() {
@@ -348,6 +396,7 @@ mod tests {
         );
     }
 
+
     #[test]
     fn user_becomes_disconnected_after_timeout() {
         let mut user = ConnectedUser::new();
@@ -369,6 +418,7 @@ mod tests {
             UserStatus::Disconnected
         );
     }
+
 
     #[test]
     fn user_does_not_disconnect_before_timeout() {
@@ -392,13 +442,17 @@ mod tests {
         );
     }
 
+
     #[test]
     fn server_state_creates_user_on_first_position() {
         let mut state = ServerState::new();
 
+        let user_id = test_uuid(1);
+
         let pos = Coordinate::new(45.0703, 7.6869);
 
-        let user = state.get_or_create_user(1);
+        let user = state.get_or_create_user(user_id);
+
         let status = user.update_position(pos);
 
         assert_eq!(
@@ -407,24 +461,28 @@ mod tests {
         );
 
         assert!(
-            state.connected_users.contains_key(&1)
+            state.connected_users.contains_key(&user_id)
         );
     }
+
 
     #[test]
     fn server_state_updates_existing_user() {
         let mut state = ServerState::new();
 
+        let user_id = test_uuid(1);
+
         let pos1 = Coordinate::new(45.0703, 7.6869);
         let pos2 = Coordinate::new(45.0704, 7.6870);
 
         {
-            let user = state.get_or_create_user(1);
+            let user = state.get_or_create_user(user_id);
             user.update_position(pos1);
         }
 
         {
-            let user = state.get_or_create_user(1);
+            let user = state.get_or_create_user(user_id);
+
             let status = user.update_position(pos2);
 
             assert_eq!(
@@ -433,8 +491,9 @@ mod tests {
             );
         }
 
-        let user = state.connected_users
-            .get(&1)
+        let user = state
+            .connected_users
+            .get(&user_id)
             .unwrap();
 
         assert_eq!(
@@ -448,14 +507,18 @@ mod tests {
         );
     }
 
+
     #[test]
     fn server_state_marks_inactive_users_as_disconnected() {
         let mut state = ServerState::new();
 
+        let user_id = test_uuid(1);
+
         let pos = Coordinate::new(45.0703, 7.6869);
 
         {
-            let user = state.get_or_create_user(1);
+            let user = state.get_or_create_user(user_id);
+
             user.update_position(pos);
 
             // Simuliamo un client che non invia più aggiornamenti.
@@ -475,12 +538,13 @@ mod tests {
 
         assert_eq!(
             state.connected_users
-                .get(&1)
+                .get(&user_id)
                 .unwrap()
                 .current_status,
             UserStatus::Disconnected
         );
     }
+
 
     #[test]
     fn first_position_generates_disconnected_to_moving_transition() {
@@ -510,6 +574,7 @@ mod tests {
         );
     }
 
+
     #[test]
     fn moving_to_moving_does_not_generate_transition() {
         /*
@@ -537,6 +602,7 @@ mod tests {
             None
         );
     }
+
 
     #[test]
     fn moving_to_stopped_generates_transition() {
@@ -569,6 +635,7 @@ mod tests {
             })
         );
     }
+
 
     #[test]
     fn stopped_to_moving_generates_transition() {
@@ -605,6 +672,7 @@ mod tests {
         );
     }
 
+
     #[test]
     fn timeout_generates_moving_to_disconnected_transition() {
         /*
@@ -616,10 +684,13 @@ mod tests {
          */
         let mut state = ServerState::new();
 
+        let user_id = test_uuid(1);
+
         let pos = Coordinate::new(45.0703, 7.6869);
 
         {
-            let user = state.get_or_create_user(1);
+            let user = state.get_or_create_user(user_id);
+
             user.update_position(pos);
 
             user.last_position_received_time =
@@ -639,7 +710,7 @@ mod tests {
         assert_eq!(
             transitions[0],
             (
-                1,
+                user_id,
                 StatusTransition {
                     from: UserStatus::Moving,
                     to: UserStatus::Disconnected,

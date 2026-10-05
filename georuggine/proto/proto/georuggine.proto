@@ -4,11 +4,16 @@ package georuggine;
 
 service GeoRuggineService {
 
+    // --- AUTENTICAZIONE ---
+
     rpc Register(RegisterRequest)
         returns (RegisterResponse);
 
     rpc Login(LoginRequest)
         returns (LoginResponse);
+
+
+    // --- TRIP ---
 
     rpc StartTrip(StartTripRequest)
         returns (StartTripResponse);
@@ -18,53 +23,60 @@ service GeoRuggineService {
 
     rpc EndTrip(EndTripRequest)
         returns (Ack);
-
 }
+
 
 message RegisterRequest {
     string username = 1;
     string password = 2;
 }
 
+
 message RegisterResponse {
     bool success = 1;
     string message = 2;
-    int64 user_id = 3;
+    string user_id = 3;
 }
+
 
 message LoginRequest {
     string username = 1;
     string password = 2;
 }
 
+
 message LoginResponse {
-    bool success = 1;
-    string message = 2;
-    int64 user_id = 3;
-    string session_token = 4;   // restituisce il token della sessione
+    string token = 1;
 }
 
+
+/*
+ * Vuoto:
+ * l'identità dell'utente viene ricavata
+ * dal JWT presente nelle metadata gRPC.
+ */
 message StartTripRequest {
-    string session_token = 1;
 }
+
 
 message StartTripResponse {
     bool success = 1;
     string message = 2;
-    int64 trip_id = 3;
+    string trip_id = 3;
 }
+
 
 message PositionUpdate {
-    string session_token = 1;
-    int64 trip_id = 2;
-    double latitude = 3;
-    double longitude = 4;
+    string trip_id = 1;
+    double latitude = 2;
+    double longitude = 3;
 }
 
+
 message EndTripRequest {
-    string session_token = 1;
-    int64 trip_id = 2;
+    string trip_id = 1;
 }
+
 
 message Ack {
     bool success = 1;
