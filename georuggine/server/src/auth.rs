@@ -33,3 +33,35 @@ pub fn verify_password(
             .is_ok()
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_hash_and_verify_correctly() {
+        let password = "password123";
+
+        let hash = hash_password(password)
+            .expect("Hashing fallito");
+
+        let valid = verify_password(password, &hash)
+            .expect("Verifica fallita");
+
+        assert!(valid);
+    }
+
+    #[test]
+    fn wrong_password_is_rejected() {
+        let hash = hash_password("password_corretta")
+            .expect("Hashing fallito");
+
+        let valid = verify_password(
+            "password_sbagliata",
+            &hash,
+        )
+        .expect("Verifica fallita");
+
+        assert!(!valid);
+    }
+}

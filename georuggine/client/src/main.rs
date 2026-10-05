@@ -1,6 +1,8 @@
 mod state;
 mod randomwalker;
 
+use std::io::{self, Write};
+
 use proto::georuggine::{
     geo_ruggine_service_client::GeoRuggineServiceClient,
     LoginRequest,
@@ -15,43 +17,76 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Connesso al server");
 
-    /*
-     * REGISTRAZIONE - codice di prova 
-     */
-    let request = tonic::Request::new(RegisterRequest {
-        username: "claudia".to_string(),
-        password: "password".to_string(),
-    });
+    println!("\nScegli un'operazione:");
+    println!("1 - Registrazione");
+    println!("2 - Login");
 
-    let response = client.register(request).await?;
+    print!("Scelta: ");
+    io::stdout().flush()?;
 
-    let data = response.into_inner();
+    let mut choice = String::new();
+    io::stdin().read_line(&mut choice)?;
 
-    //println!("Risposta dal server:");
-    println!("\n--- REGISTER ---");
-    println!("  success: {}", data.success);
-    println!("  message: {}", data.message);
-    println!("  user_id: {}", data.user_id);
+    let choice = choice.trim();
 
-    /*
-     * LOGIN - codice di prova 
-     */
+    // Controllo subito la scelta
+    if choice != "1" && choice != "2" {
+        println!("Scelta non valida");
+        return Ok(());
+    }
 
-    let login_request = tonic::Request::new(LoginRequest {
-        username: "claudia".to_string(),
-        password: "password".to_string(),
-    });
+    print!("Username: ");
+    io::stdout().flush()?;
 
-    let login_response = client.login(login_request).await?;
+    let mut username = String::new();
+    io::stdin().read_line(&mut username)?;
 
-    let login_data = login_response.into_inner();
+    let username = username.trim().to_string();
 
-    println!("\n--- LOGIN ---");
-    println!("  success: {}", login_data.success);
-    println!("  message: {}", login_data.message);
-    println!("  user_id: {}", login_data.user_id);
-    println!("  session_token: {}", login_data.session_token);
+    print!("Password: ");
+    io::stdout().flush()?;
+
+    let mut password = String::new();
+    io::stdin().read_line(&mut password)?;
+
+    let password = password.trim().to_string();
+
+    match choice {
+        "1" => {
+            let request = tonic::Request::new(RegisterRequest {
+                username,
+                password,
+            });
+
+            let response = client.register(request).await?;
+            let data = response.into_inner();
+
+            println!("\n--- REGISTER ---");
+            println!("success: {}", data.success);
+            println!("message: {}", data.message);
+            println!("user_id: {}", data.user_id);
+        }
+
+        "2" => {
+            let request = tonic::Request::new(LoginRequest {
+                username,
+                password,
+            });
+
+            let response = client.login(request).await?;
+            let data = response.into_inner();
+
+            println!("\n--- LOGIN ---");
+            println!("success: {}", data.success);
+            println!("message: {}", data.message);
+            println!("user_id: {}", data.user_id);
+            println!("session_token: {}", data.session_token);
+        }
+
+        _ => {
+            println!("Scelta non valida");
+        }
+    }
 
     Ok(())
-    
 }
