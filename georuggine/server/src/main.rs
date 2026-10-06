@@ -12,7 +12,7 @@ use proto::georuggine::
 
 use server::{
     controllers::georuggine_controller::GeoRuggineController,
-
+    domain::state::ServerState,
     repositories::{
         message_repository::MessageRepository,
         position_repository::PositionRepository,
@@ -20,7 +20,6 @@ use server::{
         trip_repository::TripRepository,
         user_repository::UserRepository,
     },
-
     services::{
         auth_service::AuthService,
         message_service::MessageService,
@@ -28,8 +27,6 @@ use server::{
         tracking_service::TrackingService,
         trip_service::TripService,
     },
-
-    state::ServerState,
 };
 
 

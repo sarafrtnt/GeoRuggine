@@ -8,7 +8,7 @@ use proto::georuggine::{
     StartTripResponse,
 };
 
-use crate::state::Coordinate;
+use crate::domain::state::Coordinate;
 
 use super::georuggine_controller::GeoRuggineController;
 

@@ -25,7 +25,9 @@ use proto::georuggine::{
     UserStatsRequest,
 };
 
+
 use crate::{
+    domain::state::ServerState,
     services::{
         auth_service::AuthService,
         message_service::MessageService,
@@ -33,9 +35,7 @@ use crate::{
         tracking_service::TrackingService,
         trip_service::TripService,
     },
-    state::ServerState,
 };
-
 
 #[derive(Clone)]
 pub struct GeoRuggineController {

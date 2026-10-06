@@ -7,7 +7,7 @@ use proto::georuggine::{
     UserStatsRequest,
 };
 
-use crate::stats::TimeRange;
+use crate::domain::stats::TimeRange;
 
 use super::georuggine_controller::GeoRuggineController;
 

@@ -10,6 +10,13 @@ use chrono::{
 use uuid::Uuid;
 
 use crate::{
+    domain::stats::{
+        average_speed_kmh,
+        total_distance_km,
+        MovementStats,
+        PositionSample,
+        TimeRange,
+    },
     models::{
         position::Position,
         status_event::StatusEvent,
@@ -19,13 +26,6 @@ use crate::{
         position_repository::PositionRepository,
         status_repository::StatusRepository,
         trip_repository::TripRepository,
-    },
-    stats::{
-        average_speed_kmh,
-        total_distance_km,
-        MovementStats,
-        PositionSample,
-        TimeRange,
     },
 };
 
