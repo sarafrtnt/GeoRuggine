@@ -4,7 +4,9 @@ package georuggine;
 
 service GeoRuggineService {
 
-    // --- AUTENTICAZIONE ---
+    // ------------------------------------------------
+    // AUTENTICAZIONE
+    // ------------------------------------------------
 
     rpc Register(RegisterRequest)
         returns (RegisterResponse);
@@ -13,7 +15,9 @@ service GeoRuggineService {
         returns (LoginResponse);
 
 
-    // --- TRIP ---
+    // ------------------------------------------------
+    // TRIP / TRACKING
+    // ------------------------------------------------
 
     rpc StartTrip(StartTripRequest)
         returns (StartTripResponse);
@@ -23,8 +27,69 @@ service GeoRuggineService {
 
     rpc EndTrip(EndTripRequest)
         returns (Ack);
+
+
+    // ------------------------------------------------
+    // STATISTICHE
+    // ------------------------------------------------
+
+    rpc GetMyStats(StatsRequest)
+        returns (StatsResponse);
+
+    rpc GetUserStats(UserStatsRequest)
+        returns (StatsResponse);
+
+
+    // ------------------------------------------------
+    // MESSAGGISTICA
+    // ------------------------------------------------
+
+    /*
+     * Utente -> server.
+     */
+    rpc SendMessageToServer(
+        SendMessageToServerRequest
+    )
+        returns (Ack);
+
+
+    /*
+     * Recupera i messaggi destinati
+     * all'utente autenticato:
+     *
+     * - messaggi diretti;
+     * - broadcast.
+     */
+    rpc GetMyMessages(
+        GetMyMessagesRequest
+    )
+        returns (MessagesResponse);
+
+
+    /*
+     * Server / futura interfaccia admin
+     * -> singolo utente.
+     */
+    rpc SendDirectMessage(
+        SendDirectMessageRequest
+    )
+        returns (Ack);
+
+
+    /*
+     * Server / futura interfaccia admin
+     * -> tutti gli utenti.
+     */
+    rpc SendBroadcastMessage(
+        SendBroadcastMessageRequest
+    )
+        returns (Ack);
 }
 
+
+// ====================================================
+// AUTENTICAZIONE
+// ====================================================
 
 message RegisterRequest {
     string username = 1;
@@ -50,11 +115,10 @@ message LoginResponse {
 }
 
 
-/*
- * Vuoto:
- * l'identità dell'utente viene ricavata
- * dal JWT presente nelle metadata gRPC.
- */
+// ====================================================
+// TRIP / TRACKING
+// ====================================================
+
 message StartTripRequest {
 }
 
@@ -81,4 +145,149 @@ message EndTripRequest {
 message Ack {
     bool success = 1;
     string message = 2;
+}
+
+
+// ====================================================
+// STATISTICHE
+// ====================================================
+
+enum StatsRange {
+    STATS_RANGE_UNSPECIFIED = 0;
+    DAY = 1;
+    WEEK = 2;
+    MONTH = 3;
+}
+
+
+/*
+ * Statistiche dell'utente autenticato.
+ *
+ * Lo user_id viene ricavato dal JWT.
+ */
+message StatsRequest {
+    StatsRange range = 1;
+}
+
+
+/*
+ * Statistiche di uno specifico utente.
+ */
+message UserStatsRequest {
+    string user_id = 1;
+    StatsRange range = 2;
+}
+
+
+/*
+ * Singola posizione appartenente
+ * alla traiettoria.
+ */
+message TrajectoryPoint {
+    string trip_id = 1;
+
+    double latitude = 2;
+    double longitude = 3;
+
+    /*
+     * Timestamp Unix espresso in secondi.
+     */
+    int64 timestamp = 4;
+}
+
+
+/*
+ * Risultato delle statistiche.
+ */
+message StatsResponse {
+    bool success = 1;
+    string message = 2;
+
+    double total_distance_km = 3;
+
+    double average_speed_kmh = 4;
+
+    uint64 movement_duration_secs = 5;
+
+    uint64 pause_duration_secs = 6;
+
+    repeated TrajectoryPoint trajectory = 7;
+}
+
+
+// ====================================================
+// MESSAGGISTICA
+// ====================================================
+
+/*
+ * Utente autenticato -> server.
+ *
+ * Il mittente viene ricavato dal JWT,
+ * quindi non è necessario inviare user_id.
+ */
+message SendMessageToServerRequest {
+    string content = 1;
+}
+
+
+/*
+ * GetMyMessages non ha bisogno di parametri:
+ * lo user_id viene ricavato dal JWT.
+ */
+message GetMyMessagesRequest {
+}
+
+
+/*
+ * Server / admin -> singolo utente.
+ */
+message SendDirectMessageRequest {
+    string receiver_id = 1;
+    string content = 2;
+}
+
+
+/*
+ * Server / admin -> tutti.
+ */
+message SendBroadcastMessageRequest {
+    string content = 1;
+}
+
+
+/*
+ * Rappresentazione protobuf
+ * di un messaggio memorizzato nel DB.
+ *
+ * sender_id e receiver_id possono
+ * essere stringhe vuote quando
+ * nel database sono NULL.
+ */
+message MessageData {
+    string id = 1;
+
+    string sender_id = 2;
+
+    string receiver_id = 3;
+
+    string content = 4;
+
+    bool is_broadcast = 5;
+
+    /*
+     * Timestamp Unix in secondi.
+     */
+    int64 timestamp = 6;
+}
+
+
+/*
+ * Risposta alla richiesta dei messaggi.
+ */
+message MessagesResponse {
+    bool success = 1;
+
+    string message = 2;
+
+    repeated MessageData messages = 3;
 }

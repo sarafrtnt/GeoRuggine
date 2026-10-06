@@ -12,53 +12,72 @@ use proto::georuggine::
 
 use server::{
     controllers::georuggine_controller::GeoRuggineController,
+
     repositories::{
+        message_repository::MessageRepository,
         position_repository::PositionRepository,
         status_repository::StatusRepository,
         trip_repository::TripRepository,
         user_repository::UserRepository,
     },
+
     services::{
         auth_service::AuthService,
+        message_service::MessageService,
+        stats_service::StatsService,
         tracking_service::TrackingService,
         trip_service::TripService,
     },
+
     state::ServerState,
 };
 
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+
     /*
-     * Connessione a PostgreSQL.
+     * Connessione PostgreSQL.
      */
     let database_url =
         "postgresql://georuggine_user:georuggine_password@localhost:5432/georuggine_db";
 
-    let pool =
-        PgPool::connect(database_url)
-            .await?;
 
-    println!("Connessione a PostgreSQL riuscita");
+    let pool =
+        PgPool::connect(
+            database_url
+        )
+        .await?;
+
+
+    println!(
+        "Connessione a PostgreSQL riuscita"
+    );
 
 
     /*
-     * Repository.
+     * ------------------------------------------------
+     * REPOSITORY
+     * ------------------------------------------------
      */
+
     let user_repository =
         UserRepository::new(
             pool.clone()
         );
+
 
     let trip_repository =
         TripRepository::new(
             pool.clone()
         );
 
+
     let position_repository =
         PositionRepository::new(
             pool.clone()
         );
+
 
     let status_repository =
         StatusRepository::new(
@@ -66,9 +85,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
 
+    let message_repository =
+        MessageRepository::new(
+            pool.clone()
+        );
+
+
     /*
-     * Service.
+     * ------------------------------------------------
+     * SERVICE
+     * ------------------------------------------------
      */
+
     let auth_service =
         Arc::new(
             AuthService::new(
@@ -76,25 +104,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
         );
 
+
     let trip_service =
         Arc::new(
             TripService::new(
-                trip_repository
+                trip_repository.clone()
             )
         );
+
 
     let tracking_service =
         Arc::new(
             TrackingService::new(
+                position_repository.clone(),
+                status_repository.clone(),
+            )
+        );
+
+
+    let stats_service =
+        Arc::new(
+            StatsService::new(
+                trip_repository,
                 position_repository,
                 status_repository,
             )
         );
 
 
+    let message_service =
+        Arc::new(
+            MessageService::new(
+                message_repository
+            )
+        );
+
+
     /*
-     * Stato runtime condiviso.
+     * ------------------------------------------------
+     * STATO RUNTIME SERVER
+     * ------------------------------------------------
      */
+
     let state =
         Arc::new(
             Mutex::new(
@@ -104,128 +155,161 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 
     /*
-     * Cloni usati dal watchdog.
+     * ------------------------------------------------
+     * WATCHDOG DISCONNECTION
+     * ------------------------------------------------
      */
+
     let state_for_watchdog =
-        Arc::clone(&state);
+        Arc::clone(
+            &state
+        );
+
 
     let tracking_service_for_watchdog =
-        Arc::clone(&tracking_service);
+        Arc::clone(
+            &tracking_service
+        );
 
 
-    /*
-     * Watchdog asincrono.
-     *
-     * Ogni 5 secondi verifica se qualche utente
-     * non sta più inviando aggiornamenti.
-     */
-    tokio::spawn(async move {
-        let mut interval =
-            tokio::time::interval(
-                Duration::from_secs(5)
-            );
-
-        loop {
-            interval.tick().await;
+    tokio::spawn(
+        async move {
 
             /*
-             * Calcoliamo le transizioni runtime.
-             *
-             * Il lock viene rilasciato subito dopo,
-             * prima di effettuare operazioni sul DB.
+             * Controlliamo periodicamente
+             * lo stato degli utenti.
              */
-            let transitions = {
-                let mut state =
-                    state_for_watchdog
-                        .lock()
-                        .await;
-
-                state
-                    .check_disconnected_users_with_transitions(
-                        Duration::from_secs(40)
-                    )
-            };
-
-
-            /*
-             * Persistiamo le transizioni.
-             */
-            for (user_id, transition)
-                in transitions
-            {
-                println!(
-                    "Cambio stato user_id {}: {:?} -> {:?}",
-                    user_id,
-                    transition.from,
-                    transition.to
+            let mut interval =
+                tokio::time::interval(
+                    Duration::from_secs(5)
                 );
 
 
+            loop {
+                interval
+                    .tick()
+                    .await;
+
+
                 /*
-                 * Recuperiamo il trip attivo
-                 * associato all'utente.
+                 * Rileviamo eventuali
+                 * transizioni verso DISCONNECTED.
                  */
-                let trip_id = {
+                let transitions = {
+
                     let mut state =
                         state_for_watchdog
                             .lock()
                             .await;
 
-                    let user =
-                        state
-                            .get_or_create_user(
-                                user_id
-                            );
 
-                    user.current_trip_id
+                    state
+                        .check_disconnected_users_with_transitions(
+                            Duration::from_secs(40)
+                        )
                 };
 
 
                 /*
-                 * Se l'utente ha un trip attivo,
-                 * persistiamo il nuovo stato.
+                 * Salviamo nel DB solamente
+                 * le transizioni effettivamente
+                 * avvenute.
                  */
-                if let Some(trip_id) =
-                    trip_id
+                for (
+                    user_id,
+                    transition,
+                ) in transitions
                 {
-                    let status =
-                        format!(
-                            "{:?}",
-                            transition.to
-                        );
+                    println!(
+                        "Cambio stato user_id {}: {:?} -> {:?}",
+                        user_id,
+                        transition.from,
+                        transition.to
+                    );
 
-                    if let Err(error) =
-                        tracking_service_for_watchdog
-                            .save_status_event(
-                                trip_id,
-                                &status,
-                            )
-                            .await
+
+                    /*
+                     * Recuperiamo l'eventuale
+                     * trip attivo.
+                     */
+                    let trip_id = {
+
+                        let mut state =
+                            state_for_watchdog
+                                .lock()
+                                .await;
+
+
+                        let user =
+                            state
+                                .get_or_create_user(
+                                    user_id
+                                );
+
+
+                        user.current_trip_id
+                    };
+
+
+                    /*
+                     * Se esiste un trip attivo,
+                     * salviamo il nuovo stato.
+                     */
+                    if let Some(
+                        trip_id
+                    ) = trip_id
                     {
-                        eprintln!(
-                            "Errore nel salvataggio dello stato {:?} per user_id {}: {}",
-                            transition.to,
-                            user_id,
-                            error
-                        );
+                        let status =
+                            format!(
+                                "{:?}",
+                                transition.to
+                            );
+
+
+                        if let Err(error) =
+                            tracking_service_for_watchdog
+                                .save_status_event(
+                                    trip_id,
+                                    &status,
+                                )
+                                .await
+                        {
+                            eprintln!(
+                                "Errore nel salvataggio dello stato {:?} per user_id {}: {}",
+                                transition.to,
+                                user_id,
+                                error
+                            );
+                        }
                     }
                 }
             }
         }
-    });
+    );
 
 
     /*
-     * Controller gRPC.
+     * ------------------------------------------------
+     * CONTROLLER gRPC
+     * ------------------------------------------------
      */
+
     let controller =
         GeoRuggineController::new(
             state,
             auth_service,
             trip_service,
             tracking_service,
+            stats_service,
+            message_service,
         );
 
+
+    /*
+     * ------------------------------------------------
+     * SERVER
+     * ------------------------------------------------
+     */
 
     let address =
         "127.0.0.1:50051"
@@ -244,7 +328,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 controller
             )
         )
-        .serve(address)
+        .serve(
+            address
+        )
         .await?;
 
 

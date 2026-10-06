@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -60,6 +61,36 @@ impl PositionRepository {
             "#,
         )
         .bind(trip_id)
+        .fetch_all(&self.pool)
+        .await
+    }
+
+    pub async fn find_by_user_and_range(
+        &self,
+        user_id: Uuid,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> Result<Vec<Position>, sqlx::Error> {
+        sqlx::query_as::<_, Position>(
+            r#"
+            SELECT
+                p.id,
+                p.trip_id,
+                p.latitude,
+                p.longitude,
+                p.created_at
+            FROM user_positions p
+            INNER JOIN trip t
+                ON t.id = p.trip_id
+            WHERE t.client_id = $1
+              AND p.created_at >= $2
+              AND p.created_at < $3
+            ORDER BY p.created_at ASC
+            "#,
+        )
+        .bind(user_id)
+        .bind(start)
+        .bind(end)
         .fetch_all(&self.pool)
         .await
     }

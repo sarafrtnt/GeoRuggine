@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -55,6 +56,35 @@ impl StatusRepository {
             "#,
         )
         .bind(trip_id)
+        .fetch_all(&self.pool)
+        .await
+    }
+
+    pub async fn find_by_user_and_range(
+        &self,
+        user_id: Uuid,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> Result<Vec<StatusEvent>, sqlx::Error> {
+        sqlx::query_as::<_, StatusEvent>(
+            r#"
+            SELECT
+                s.id,
+                s.trip_id,
+                s.status,
+                s.created_at
+            FROM status_event s
+            INNER JOIN trip t
+                ON t.id = s.trip_id
+            WHERE t.client_id = $1
+              AND s.created_at >= $2
+              AND s.created_at < $3
+            ORDER BY s.created_at ASC
+            "#,
+        )
+        .bind(user_id)
+        .bind(start)
+        .bind(end)
         .fetch_all(&self.pool)
         .await
     }
