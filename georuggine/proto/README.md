@@ -2,7 +2,7 @@
 
 Questo file rappresenta il **Contratto ufficiale** tra il Client e il Server del progetto **GeoRuggine**.
 
-In gRPC non è necessario gestire manualmente socket, parsing di stringhe o serializzazione dei dati.
+In gRPC non è necessario gestire manualmente socket, parsing di stringhe o serializzazione dei dati.  
 Le operazioni disponibili e i messaggi scambiati tra Client e Server vengono definiti nel file `.proto`, mentre `tonic-build` genera automaticamente il codice Rust necessario.
 
 ---
@@ -72,7 +72,11 @@ Nel codice Rust generato diventa concettualmente:
 pub trajectory: Vec<TrajectoryPoint>
 ```
 
+Nel progetto GeoRuggine viene utilizzato per restituire, ad esempio, la sequenza di punti che compongono la traiettoria di un utente.
+
 ### `enum`
+
+Protocol Buffers permette anche di definire valori enumerati.
 
 ```proto
 enum StatsRange {
@@ -108,6 +112,8 @@ Il token JWT non viene passato come campo all'interno dei messaggi protobuf succ
 authorization: Bearer <token>
 ```
 
+In questo modo le RPC protette possono identificare l'utente autenticato senza richiedere ogni volta `user_id` e password.
+
 ### Gestione dei trip e tracking
 
 Le RPC dedicate al movimento sono:
@@ -122,6 +128,8 @@ EndTrip
 
 Crea un nuovo viaggio associato all'utente autenticato. Lo `user_id` viene ricavato dal JWT.
 
+Il Server restituisce un `trip_id`, che identifica univocamente il viaggio.
+
 #### `SendPosition`
 
 Il Client invia:
@@ -132,11 +140,15 @@ double latitude
 double longitude
 ```
 
-Il Server usa questi dati per salvare le coordinate e aggiornare lo stato dell'utente.
+Il Server usa questi dati per:
+
+- salvare le coordinate nel database;
+- aggiornare lo stato runtime dell'utente;
+- rilevare eventuali transizioni tra `MOVING`, `STOPPED` e `DISCONNECTED`.
 
 #### `EndTrip`
 
-Termina il viaggio attivo e aggiorna il tempo di fine nel database.
+Termina il viaggio attivo e aggiorna il relativo record nel database impostando il tempo di fine.
 
 ---
 
@@ -150,6 +162,8 @@ STOPPED
 DISCONNECTED
 ```
 
+La logica della macchina a stati è mantenuta nel dominio del Server e non viene inviata direttamente dal Client.
+
 Il Server registra nella tabella `status_event` solamente i cambiamenti effettivi di stato.
 
 Esempi:
@@ -161,11 +175,13 @@ STOPPED -> MOVING
 MOVING -> DISCONNECTED
 ```
 
-Non viene registrato:
+Non viene invece registrato:
 
 ```text
 MOVING -> MOVING
 ```
+
+perché non rappresenta una vera transizione.
 
 ---
 
@@ -182,6 +198,8 @@ GetUserStats
 
 Restituisce le statistiche dell'utente autenticato.
 
+Lo `user_id` viene ricavato dal JWT.
+
 ### `GetUserStats`
 
 Permette di richiedere le statistiche di uno specifico utente tramite:
@@ -189,6 +207,8 @@ Permette di richiedere le statistiche di uno specifico utente tramite:
 ```proto
 string user_id
 ```
+
+Questa RPC è pensata per l'analisi lato Server / amministrazione.
 
 ### Intervallo temporale
 
@@ -204,6 +224,12 @@ WEEK
 MONTH
 ```
 
+che corrispondono rispettivamente a:
+
+- giorno corrente;
+- settimana corrente;
+- mese corrente.
+
 ### `StatsResponse`
 
 La risposta contiene:
@@ -216,6 +242,14 @@ uint64 pause_duration_secs
 repeated TrajectoryPoint trajectory
 ```
 
+Il Server restituisce quindi:
+
+- distanza totale percorsa;
+- velocità media;
+- durata complessiva del movimento;
+- durata complessiva delle pause;
+- traiettoria percorsa.
+
 ### `TrajectoryPoint`
 
 ```proto
@@ -224,6 +258,8 @@ double latitude
 double longitude
 int64 timestamp
 ```
+
+Il `timestamp` è espresso come Unix timestamp in secondi.
 
 ---
 
@@ -242,9 +278,16 @@ SendBroadcastMessage
 
 Permette a un utente autenticato di inviare un messaggio al Server.
 
+Il mittente viene identificato tramite JWT.
+
 ### `GetMyMessages`
 
-Permette all'utente autenticato di recuperare messaggi diretti e broadcast.
+Permette all'utente autenticato di recuperare:
+
+- messaggi diretti;
+- messaggi broadcast.
+
+Lo `user_id` viene ricavato dal JWT.
 
 ### `SendDirectMessage`
 
@@ -269,6 +312,8 @@ string content
 bool is_broadcast
 int64 timestamp
 ```
+
+`sender_id` e `receiver_id` possono essere stringhe vuote quando nel database il relativo campo è `NULL`.
 
 ---
 
@@ -308,12 +353,38 @@ impl GeoRuggineService for GeoRuggineController {
 Le RPC vengono delegate ai controller specifici:
 
 ```text
-controllers/
-├── auth_controller.rs
-├── trip_controller.rs
-├── stats_controller.rs
-├── message_controller.rs
-└── georuggine_controller.rs
+server/src/
+├── controllers/
+│   ├── auth_controller.rs
+│   ├── georuggine_controller.rs
+│   ├── message_controller.rs
+│   ├── stats_controller.rs
+│   ├── trip_controller.rs
+│   └── mod.rs
+├── domain/
+│   ├── state.rs
+│   ├── stats.rs
+│   └── mod.rs
+├── models/
+├── repositories/
+├── services/
+├── lib.rs
+└── main.rs
+```
+
+La cartella `domain/` contiene logica e strutture indipendenti dalla persistenza:
+
+- `state.rs` contiene la macchina a stati runtime (`MOVING`, `STOPPED`, `DISCONNECTED`), `ServerState`, `ConnectedUser` e le transizioni di stato;
+- `stats.rs` contiene le strutture e le funzioni pure usate per i calcoli statistici, come distanza totale, velocità media e intervalli temporali.
+
+Le altre cartelle hanno responsabilità distinte:
+
+```text
+controllers/   -> gestione delle RPC gRPC
+services/      -> logica applicativa e orchestrazione
+repositories/  -> accesso a PostgreSQL
+models/        -> modelli persistenti del database
+domain/        -> logica e strutture del dominio indipendenti dal database
 ```
 
 ### Lato CLIENT (`/client`)
@@ -325,6 +396,8 @@ GeoRuggineServiceClient
 ```
 
 Il Client può quindi collegarsi al Server e invocare le RPC come normali metodi Rust.
+
+Per le RPC protette il JWT deve essere inserito nelle metadata della richiesta.
 
 ---
 
@@ -341,7 +414,7 @@ cargo build
 
 3. `tonic-build` rigenera automaticamente il codice Rust;
 4. il compilatore segnala i punti del Client o del Server da aggiornare;
-5. implementare le nuove funzioni richieste.
+5. implementare le nuove funzioni o i nuovi campi richiesti.
 
 Questo mantiene sincronizzati:
 
