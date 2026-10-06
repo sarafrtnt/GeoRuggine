@@ -113,6 +113,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tracking_service =
         Arc::new(
             TrackingService::new(
+                pool.clone(),
                 position_repository.clone(),
                 status_repository.clone(),
             )
@@ -257,17 +258,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ) = trip_id
                     {
                         let status =
-                            format!(
-                                "{:?}",
-                                transition.to
-                            );
+                            transition
+                                .to
+                                .as_db_str();
 
 
                         if let Err(error) =
                             tracking_service_for_watchdog
                                 .save_status_event(
                                     trip_id,
-                                    &status,
+                                    status,
                                 )
                                 .await
                         {

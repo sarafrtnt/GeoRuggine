@@ -1,7 +1,11 @@
 use std::sync::Arc;
 
 use tokio::sync::Mutex;
-use tonic::{Request, Response, Status};
+use tonic::{
+    Request,
+    Response,
+    Status,
+};
 use uuid::Uuid;
 
 use proto::georuggine::{
@@ -25,11 +29,13 @@ use proto::georuggine::{
     UserStatsRequest,
 };
 
-
 use crate::{
     domain::state::ServerState,
     services::{
-        auth_service::AuthService,
+        auth_service::{
+            AuthService,
+            Claims,
+        },
         message_service::MessageService,
         stats_service::StatsService,
         tracking_service::TrackingService,
@@ -37,13 +43,19 @@ use crate::{
     },
 };
 
+
 #[derive(Clone)]
 pub struct GeoRuggineController {
     pub state: Arc<Mutex<ServerState>>,
+
     pub auth_service: Arc<AuthService>,
+
     pub trip_service: Arc<TripService>,
+
     pub tracking_service: Arc<TrackingService>,
+
     pub stats_service: Arc<StatsService>,
+
     pub message_service: Arc<MessageService>,
 }
 
@@ -69,65 +81,149 @@ impl GeoRuggineController {
 
 
     /*
-     * Helper condiviso dai diversi controller.
+     * Estrae il token JWT dalle metadata gRPC.
      *
-     * Estrae lo user_id dal JWT presente
-     * nelle metadata gRPC.
+     * Formato atteso:
      *
      * authorization: Bearer <token>
      */
-    pub(crate) fn get_user_id_from_request<T>(
-        &self,
+    fn get_token_from_request<T>(
         request: &Request<T>,
-    ) -> Result<Uuid, Status> {
-        let authorization = request
-            .metadata()
-            .get("authorization")
-            .ok_or_else(|| {
-                Status::unauthenticated(
-                    "Missing authorization token"
-                )
-            })?
-            .to_str()
-            .map_err(|_| {
-                Status::unauthenticated(
-                    "Invalid authorization token"
-                )
-            })?;
+    ) -> Result<&str, Status> {
+        let authorization =
+            request
+                .metadata()
+                .get("authorization")
+                .ok_or_else(|| {
+                    Status::unauthenticated(
+                        "Missing authorization token"
+                    )
+                })?
+                .to_str()
+                .map_err(|_| {
+                    Status::unauthenticated(
+                        "Invalid authorization token"
+                    )
+                })?;
 
 
-        let token = authorization
+        authorization
             .strip_prefix("Bearer ")
             .ok_or_else(|| {
                 Status::unauthenticated(
                     "Invalid authorization format"
                 )
-            })?;
-
-
-        self.auth_service
-            .user_id_from_token(token)
-            .map_err(Status::unauthenticated)
+            })
     }
 
 
     /*
-     * Helper condiviso per convertire
-     * gli UUID ricevuti tramite protobuf.
+     * Verifica il JWT e restituisce
+     * tutti i Claims.
+     */
+    pub(crate) fn get_claims_from_request<T>(
+        &self,
+        request: &Request<T>,
+    ) -> Result<Claims, Status> {
+        let token =
+            Self::get_token_from_request(
+                request
+            )?;
+
+
+        self.auth_service
+            .verify_token(
+                token
+            )
+            .map_err(|error| {
+                Status::unauthenticated(
+                    error.to_string()
+                )
+            })
+    }
+
+
+    /*
+     * Estrae lo user_id dal JWT.
+     */
+    pub(crate) fn get_user_id_from_request<T>(
+        &self,
+        request: &Request<T>,
+    ) -> Result<Uuid, Status> {
+        let claims =
+            self.get_claims_from_request(
+                request
+            )?;
+
+
+        Uuid::parse_str(
+            &claims.uid
+        )
+        .map_err(|_| {
+            Status::unauthenticated(
+                "Invalid user id in token"
+            )
+        })
+    }
+
+
+    /*
+     * Verifica che il richiedente
+     * sia un amministratore.
+     *
+     * Restituisce anche i Claims,
+     * così il chiamante può riutilizzarli
+     * senza verificare nuovamente il JWT.
+     */
+    pub(crate) fn require_admin<T>(
+        &self,
+        request: &Request<T>,
+    ) -> Result<Claims, Status> {
+        let claims =
+            self.get_claims_from_request(
+                request
+            )?;
+
+
+        if !claims
+            .role
+            .eq_ignore_ascii_case(
+                "ADMIN"
+            )
+        {
+            return Err(
+                Status::permission_denied(
+                    "Operazione riservata all'amministratore"
+                )
+            );
+        }
+
+
+        Ok(
+            claims
+        )
+    }
+
+
+    /*
+     * Converte una stringa UUID
+     * ricevuta tramite protobuf.
      */
     pub(crate) fn parse_uuid(
         value: &str,
         field_name: &str,
     ) -> Result<Uuid, Status> {
-        Uuid::parse_str(value)
-            .map_err(|_| {
-                Status::invalid_argument(
-                    format!(
-                        "{} non valido",
-                        field_name
-                    )
+        Uuid::parse_str(
+            value
+        )
+        .map_err(|_| {
+            Status::invalid_argument(
+                format!(
+                    "{} non valido",
+                    field_name
                 )
-            })
+            )
+        })
     }
 }
 
@@ -135,8 +231,8 @@ impl GeoRuggineController {
 /*
  * Implementazione del servizio gRPC.
  *
- * Qui non inseriamo più la logica applicativa.
- * Ogni RPC viene delegata al relativo handler.
+ * La logica applicativa viene delegata
+ * ai controller specifici.
  */
 #[tonic::async_trait]
 impl GeoRuggineService for GeoRuggineController {
@@ -145,7 +241,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<RegisterRequest>,
     ) -> Result<Response<RegisterResponse>, Status> {
-        self.handle_register(request).await
+        self.handle_register(
+            request
+        )
+        .await
     }
 
 
@@ -153,7 +252,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<LoginRequest>,
     ) -> Result<Response<LoginResponse>, Status> {
-        self.handle_login(request).await
+        self.handle_login(
+            request
+        )
+        .await
     }
 
 
@@ -161,7 +263,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<StartTripRequest>,
     ) -> Result<Response<StartTripResponse>, Status> {
-        self.handle_start_trip(request).await
+        self.handle_start_trip(
+            request
+        )
+        .await
     }
 
 
@@ -169,7 +274,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<PositionUpdate>,
     ) -> Result<Response<Ack>, Status> {
-        self.handle_send_position(request).await
+        self.handle_send_position(
+            request
+        )
+        .await
     }
 
 
@@ -177,7 +285,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<EndTripRequest>,
     ) -> Result<Response<Ack>, Status> {
-        self.handle_end_trip(request).await
+        self.handle_end_trip(
+            request
+        )
+        .await
     }
 
 
@@ -185,7 +296,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<StatsRequest>,
     ) -> Result<Response<StatsResponse>, Status> {
-        self.handle_get_my_stats(request).await
+        self.handle_get_my_stats(
+            request
+        )
+        .await
     }
 
 
@@ -193,7 +307,10 @@ impl GeoRuggineService for GeoRuggineController {
         &self,
         request: Request<UserStatsRequest>,
     ) -> Result<Response<StatsResponse>, Status> {
-        self.handle_get_user_stats(request).await
+        self.handle_get_user_stats(
+            request
+        )
+        .await
     }
 
 

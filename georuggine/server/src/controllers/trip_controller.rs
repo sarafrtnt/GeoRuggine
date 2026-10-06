@@ -1,4 +1,8 @@
-use tonic::{Request, Response, Status};
+use tonic::{
+    Request,
+    Response,
+    Status,
+};
 
 use proto::georuggine::{
     Ack,
@@ -16,6 +20,61 @@ use super::georuggine_controller::GeoRuggineController;
 impl GeoRuggineController {
 
     /*
+     * Verifica che le coordinate ricevute
+     * rappresentino una posizione geografica valida.
+     *
+     * Controlliamo sia i limiti geografici
+     * sia eventuali NaN / infinito.
+     *
+     * PostgreSQL applicherà inoltre gli stessi
+     * limiti tramite i CHECK definiti nello schema.
+     */
+    fn validate_coordinates(
+        latitude: f64,
+        longitude: f64,
+    ) -> Result<(), Status> {
+        if !latitude.is_finite()
+            || !longitude.is_finite()
+        {
+            return Err(
+                Status::invalid_argument(
+                    "Latitudine e longitudine devono essere valori finiti"
+                )
+            );
+        }
+
+
+        if !(-90.0..=90.0)
+            .contains(
+                &latitude
+            )
+        {
+            return Err(
+                Status::invalid_argument(
+                    "Latitudine non valida: deve essere compresa tra -90 e 90"
+                )
+            );
+        }
+
+
+        if !(-180.0..=180.0)
+            .contains(
+                &longitude
+            )
+        {
+            return Err(
+                Status::invalid_argument(
+                    "Longitudine non valida: deve essere compresa tra -180 e 180"
+                )
+            );
+        }
+
+
+        Ok(())
+    }
+
+
+    /*
      * START TRIP
      */
     pub async fn handle_start_trip(
@@ -29,10 +88,18 @@ impl GeoRuggineController {
 
 
         /*
-         * Verifica che non esista già
-         * un trip attivo.
+         * ------------------------------------------------
+         * 1. CONTROLLO DELLO STATO RUNTIME
+         * ------------------------------------------------
+         *
+         * Se il runtime conosce già un trip attivo,
+         * non dobbiamo crearne o recuperane un altro.
+         *
+         * Soprattutto non dobbiamo chiamare
+         * reset_for_new_trip(), perché perderemmo
+         * posizione, stato e timer del trip corrente.
          */
-        {
+        let runtime_trip_id = {
             let mut state =
                 self.state
                     .lock()
@@ -45,32 +112,152 @@ impl GeoRuggineController {
                 );
 
 
-            if user
-                .current_trip_id
-                .is_some()
-            {
-                return Ok(
-                    Response::new(
-                        StartTripResponse {
-                            success: false,
+            user.current_trip_id
+        };
 
-                            message:
-                                "Esiste già un trip attivo per questo utente"
-                                    .to_string(),
 
-                            trip_id:
-                                String::new(),
-                        }
-                    )
-                );
-            }
+        if let Some(
+            trip_id
+        ) = runtime_trip_id
+        {
+            return Ok(
+                Response::new(
+                    StartTripResponse {
+                        success: false,
+
+                        message:
+                            "Esiste già un trip attivo per questo utente"
+                                .to_string(),
+
+                        /*
+                         * Restituiamo comunque l'id
+                         * del trip già attivo.
+                         */
+                        trip_id:
+                            trip_id.to_string(),
+                    }
+                )
+            );
         }
 
 
         /*
-         * Creazione persistente del trip.
+         * ------------------------------------------------
+         * 2. CONTROLLO DEL DATABASE
+         * ------------------------------------------------
+         *
+         * Il runtime è vuoto.
+         *
+         * Potrebbe trattarsi:
+         *
+         * - di un utente che non ha nessun trip;
+         * - oppure di un server appena riavviato,
+         *   mentre PostgreSQL contiene ancora
+         *   un trip aperto.
          */
-        let trip =
+        let existing_trip =
+            self.trip_service
+                .get_active_trip(
+                    user_id
+                )
+                .await
+                .map_err(|error| {
+                    Status::internal(
+                        format!(
+                            "Errore nella ricerca del trip attivo: {}",
+                            error
+                        )
+                    )
+                })?;
+
+
+        /*
+         * ------------------------------------------------
+         * 3. RECOVERY DOPO RESTART
+         * ------------------------------------------------
+         */
+        if let Some(
+            trip
+        ) = existing_trip
+        {
+            {
+                let mut state =
+                    self.state
+                        .lock()
+                        .await;
+
+
+                let user =
+                    state.get_or_create_user(
+                        user_id
+                    );
+
+
+                /*
+                 * Nel tempo intercorso durante
+                 * la query al DB un'altra richiesta
+                 * potrebbe aver già ripristinato
+                 * lo stesso trip.
+                 *
+                 * In quel caso non resettiamo
+                 * nuovamente il runtime.
+                 */
+                if user.current_trip_id
+                    .is_none()
+                {
+                    user.reset_for_new_trip(
+                        trip.id
+                    );
+                }
+            }
+
+
+            println!(
+                "Trip {} recuperato dal database per utente {}",
+                trip.id,
+                user_id
+            );
+
+
+            return Ok(
+                Response::new(
+                    StartTripResponse {
+                        success: true,
+
+                        message:
+                            "Trip attivo recuperato correttamente"
+                                .to_string(),
+
+                        trip_id:
+                            trip.id.to_string(),
+                    }
+                )
+            );
+        }
+
+
+        /*
+         * ------------------------------------------------
+         * 4. TENTATIVO ATOMICO DI CREAZIONE
+         * ------------------------------------------------
+         *
+         * Al momento del controllo precedente
+         * il database non conteneva alcun trip.
+         *
+         * Tuttavia un'altra richiesta dello stesso
+         * utente potrebbe arrivare esattamente
+         * nello stesso momento.
+         *
+         * Il repository utilizza:
+         *
+         * ON CONFLICT (...) DO NOTHING
+         *
+         * quindi:
+         *
+         * Some(trip) -> questa richiesta lo ha creato;
+         * None       -> un'altra richiesta lo ha creato.
+         */
+        let created_trip =
             self.trip_service
                 .start_trip(
                     user_id
@@ -87,7 +274,109 @@ impl GeoRuggineController {
 
 
         /*
-         * Aggiornamento stato runtime.
+         * ------------------------------------------------
+         * 5. QUESTA RICHIESTA HA CREATO IL TRIP
+         * ------------------------------------------------
+         */
+        if let Some(
+            trip
+        ) = created_trip
+        {
+            {
+                let mut state =
+                    self.state
+                        .lock()
+                        .await;
+
+
+                let user =
+                    state.get_or_create_user(
+                        user_id
+                    );
+
+
+                /*
+                 * Un'altra richiesta concorrente
+                 * potrebbe aver già sincronizzato
+                 * il runtime.
+                 *
+                 * In quel caso non resettiamo
+                 * posizione, stato e timer.
+                 */
+                if user.current_trip_id
+                    .is_none()
+                {
+                    user.reset_for_new_trip(
+                        trip.id
+                    );
+                }
+            }
+
+
+            println!(
+                "Trip {} creato per utente {}",
+                trip.id,
+                user_id
+            );
+
+
+            return Ok(
+                Response::new(
+                    StartTripResponse {
+                        success: true,
+
+                        message:
+                            "Trip iniziato correttamente"
+                                .to_string(),
+
+                        trip_id:
+                            trip.id.to_string(),
+                    }
+                )
+            );
+        }
+
+
+        /*
+         * ------------------------------------------------
+         * 6. RECOVERY DELLA RICHIESTA CONCORRENTE
+         * ------------------------------------------------
+         *
+         * create_trip() ha restituito None.
+         *
+         * Significa che un'altra richiesta
+         * ha creato un trip aperto tra:
+         *
+         * - il precedente SELECT;
+         * - il nostro INSERT.
+         *
+         * Recuperiamo quindi il trip che
+         * PostgreSQL ha mantenuto.
+         */
+        let trip =
+            self.trip_service
+                .get_active_trip(
+                    user_id
+                )
+                .await
+                .map_err(|error| {
+                    Status::internal(
+                        format!(
+                            "Errore nel recupero del trip concorrente: {}",
+                            error
+                        )
+                    )
+                })?
+                .ok_or_else(|| {
+                    Status::internal(
+                        "Trip attivo non trovato dopo il conflitto di creazione"
+                    )
+                })?;
+
+
+        /*
+         * Sincronizziamo il runtime soltanto
+         * se nessun'altra richiesta lo ha già fatto.
          */
         {
             let mut state =
@@ -102,13 +391,18 @@ impl GeoRuggineController {
                 );
 
 
-            user.current_trip_id =
-                Some(trip.id);
+            if user.current_trip_id
+                .is_none()
+            {
+                user.reset_for_new_trip(
+                    trip.id
+                );
+            }
         }
 
 
         println!(
-            "Trip {} creato per utente {}",
+            "Trip {} recuperato dopo richiesta concorrente per utente {}",
             trip.id,
             user_id
         );
@@ -120,7 +414,7 @@ impl GeoRuggineController {
                     success: true,
 
                     message:
-                        "Trip iniziato correttamente"
+                        "Trip attivo recuperato correttamente"
                             .to_string(),
 
                     trip_id:
@@ -148,11 +442,23 @@ impl GeoRuggineController {
             request.into_inner();
 
 
+        /*
+         * Validazione dello UUID del trip.
+         */
         let trip_id =
             Self::parse_uuid(
                 &data.trip_id,
                 "trip_id",
             )?;
+
+
+        /*
+         * Validazione geografica.
+         */
+        Self::validate_coordinates(
+            data.latitude,
+            data.longitude,
+        )?;
 
 
         let coordinate =
@@ -163,13 +469,15 @@ impl GeoRuggineController {
 
 
         /*
-         * Aggiornamento della macchina
-         * a stati runtime.
+         * Costruiamo uno stato candidato
+         * senza modificare ancora quello
+         * effettivamente mantenuto dal server.
          *
-         * Il lock viene rilasciato prima
-         * delle operazioni DB.
+         * In questo modo, se PostgreSQL fallisce,
+         * il runtime rimane invariato.
          */
         let (
+            candidate_user,
             status,
             transition,
         ) = {
@@ -185,11 +493,21 @@ impl GeoRuggineController {
                 );
 
 
+            /*
+             * La posizione può essere associata
+             * soltanto al trip runtime attivo
+             * dell'utente autenticato.
+             */
             match user.current_trip_id {
+
                 Some(current_trip_id)
                     if current_trip_id
                         == trip_id =>
                 {
+                    /*
+                     * Trip corretto:
+                     * possiamo procedere.
+                     */
                 }
 
 
@@ -224,27 +542,76 @@ impl GeoRuggineController {
             }
 
 
-            user
-                .update_position_with_transition(
-                    coordinate
-                )
+            /*
+             * Cloniamo lo stato runtime.
+             *
+             * La copia verrà modificata per calcolare
+             * il nuovo stato, mentre l'originale
+             * rimane invariato fino al commit DB.
+             */
+            let mut candidate_user =
+                user.clone();
+
+
+            let (
+                status,
+                transition,
+            ) =
+                candidate_user
+                    .update_position_with_transition(
+                        coordinate
+                    );
+
+
+            (
+                candidate_user,
+                status,
+                transition,
+            )
         };
 
 
         /*
-         * Persistenza della posizione.
+         * Se è avvenuta una vera transizione,
+         * ricaviamo il valore canonico previsto
+         * dal database:
+         *
+         * MOVING
+         * STOPPED
+         * DISCONNECTED
+         */
+        let new_status =
+            transition
+                .as_ref()
+                .map(
+                    |transition| {
+                        transition
+                            .to
+                            .as_db_str()
+                    }
+                );
+
+
+        /*
+         * Posizione ed eventuale status_event
+         * vengono salvati nella stessa transaction.
+         *
+         * Se una delle operazioni fallisce,
+         * PostgreSQL effettua il rollback
+         * dell'intero aggiornamento.
          */
         self.tracking_service
-            .save_position(
+            .save_tracking_update(
                 trip_id,
                 data.latitude,
                 data.longitude,
+                new_status,
             )
             .await
             .map_err(|error| {
                 Status::internal(
                     format!(
-                        "Errore nel salvataggio della posizione: {}",
+                        "Errore nel salvataggio dell'aggiornamento di tracking: {}",
                         error
                     )
                 )
@@ -252,35 +619,48 @@ impl GeoRuggineController {
 
 
         /*
-         * Persistiamo lo stato solamente
-         * quando avviene una transizione.
+         * Solo dopo il commit PostgreSQL
+         * rendiamo definitivo il nuovo
+         * stato runtime.
          */
-        if let Some(transition) =
-            transition
         {
-            let new_status =
-                format!(
-                    "{:?}",
-                    transition.to
+            let mut state =
+                self.state
+                    .lock()
+                    .await;
+
+
+            let user =
+                state.get_or_create_user(
+                    user_id
                 );
 
 
-            self.tracking_service
-                .save_status_event(
-                    trip_id,
-                    &new_status,
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nel salvataggio dello stato: {}",
-                            error
-                        )
-                    )
-                })?;
+            /*
+             * Il trip deve essere ancora
+             * quello per cui abbiamo appena
+             * salvato l'aggiornamento.
+             *
+             * Se nel frattempo il trip è stato
+             * terminato, non ripristiniamo
+             * uno stato runtime ormai obsoleto.
+             */
+            if user.current_trip_id
+                == Some(trip_id)
+            {
+                *user =
+                    candidate_user;
+            }
+        }
 
 
+        /*
+         * Logghiamo soltanto le vere transizioni.
+         */
+        if let Some(
+            transition
+        ) = transition
+        {
             println!(
                 "Cambio stato user_id {}: {:?} -> {:?}",
                 user_id,
@@ -357,10 +737,14 @@ impl GeoRuggineController {
 
 
             match user.current_trip_id {
+
                 Some(current_trip_id)
                     if current_trip_id
                         == trip_id =>
                 {
+                    /*
+                     * Trip corretto.
+                     */
                 }
 
 
@@ -398,11 +782,20 @@ impl GeoRuggineController {
 
         /*
          * Chiusura persistente del trip.
+         *
+         * Il runtime non viene pulito
+         * finché PostgreSQL non conferma
+         * la chiusura.
+         *
+         * PostgreSQL verifica inoltre
+         * che il trip appartenga davvero
+         * all'utente autenticato.
          */
         let closed_trip =
             self.trip_service
                 .end_trip(
-                    trip_id
+                    trip_id,
+                    user_id,
                 )
                 .await
                 .map_err(|error| {
@@ -422,7 +815,7 @@ impl GeoRuggineController {
                         success: false,
 
                         message:
-                            "Trip non trovato o già terminato"
+                            "Trip non trovato, non appartenente all'utente o già terminato"
                                 .to_string(),
                     }
                 )
@@ -431,7 +824,15 @@ impl GeoRuggineController {
 
 
         /*
-         * Pulizia stato runtime.
+         * PostgreSQL ha confermato
+         * la chiusura del trip.
+         *
+         * Puliamo quindi completamente:
+         *
+         * - current_trip_id;
+         * - posizione precedente;
+         * - stato;
+         * - timer runtime.
          */
         {
             let mut state =
@@ -446,8 +847,7 @@ impl GeoRuggineController {
                 );
 
 
-            user.current_trip_id =
-                None;
+            user.reset_after_trip();
         }
 
 

@@ -1,19 +1,36 @@
-use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use chrono::{
+    DateTime,
+    Utc,
+};
+use sqlx::{
+    PgPool,
+    Postgres,
+    Transaction,
+};
 use uuid::Uuid;
 
 use crate::models::status_event::StatusEvent;
+
 
 #[derive(Clone)]
 pub struct StatusRepository {
     pool: PgPool,
 }
 
+
 impl StatusRepository {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+    pub fn new(
+        pool: PgPool,
+    ) -> Self {
+        Self {
+            pool,
+        }
     }
 
+
+    /*
+     * Salvataggio normale di uno status event.
+     */
     pub async fn create_event(
         &self,
         trip_id: Uuid,
@@ -35,9 +52,45 @@ impl StatusRepository {
         )
         .bind(trip_id)
         .bind(status)
-        .fetch_one(&self.pool)
+        .fetch_one(
+            &self.pool
+        )
         .await
     }
+
+
+    /*
+     * Versione utilizzata all'interno
+     * della transaction del tracking.
+     */
+    pub async fn create_event_in_transaction(
+        &self,
+        transaction: &mut Transaction<'_, Postgres>,
+        trip_id: Uuid,
+        status: &str,
+    ) -> Result<StatusEvent, sqlx::Error> {
+        sqlx::query_as::<_, StatusEvent>(
+            r#"
+            INSERT INTO status_event (
+                trip_id,
+                status
+            )
+            VALUES ($1, $2)
+            RETURNING
+                id,
+                trip_id,
+                status,
+                created_at
+            "#,
+        )
+        .bind(trip_id)
+        .bind(status)
+        .fetch_one(
+            &mut **transaction
+        )
+        .await
+    }
+
 
     pub async fn find_by_trip(
         &self,
@@ -56,9 +109,12 @@ impl StatusRepository {
             "#,
         )
         .bind(trip_id)
-        .fetch_all(&self.pool)
+        .fetch_all(
+            &self.pool
+        )
         .await
     }
+
 
     pub async fn find_by_user_and_range(
         &self,
@@ -85,7 +141,9 @@ impl StatusRepository {
         .bind(user_id)
         .bind(start)
         .bind(end)
-        .fetch_all(&self.pool)
+        .fetch_all(
+            &self.pool
+        )
         .await
     }
 }

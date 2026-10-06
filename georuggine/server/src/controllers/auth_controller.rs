@@ -1,4 +1,8 @@
-use tonic::{Request, Response, Status};
+use tonic::{
+    Request,
+    Response,
+    Status,
+};
 
 use proto::georuggine::{
     LoginRequest,
@@ -6,6 +10,8 @@ use proto::georuggine::{
     RegisterRequest,
     RegisterResponse,
 };
+
+use crate::services::auth_service::AuthError;
 
 use super::georuggine_controller::GeoRuggineController;
 
@@ -51,22 +57,39 @@ impl GeoRuggineController {
             }
 
 
+            Err(
+                AuthError::UsernameAlreadyExists
+            ) => {
+                Err(
+                    Status::already_exists(
+                        "Username già utilizzato"
+                    )
+                )
+            }
+
+
+            Err(
+                AuthError::InvalidInput(
+                    message
+                )
+            ) => {
+                Err(
+                    Status::invalid_argument(
+                        message
+                    )
+                )
+            }
+
+
             Err(error) => {
-                if error.contains(
-                    "already in use"
-                ) {
-                    Err(
-                        Status::already_exists(
+                Err(
+                    Status::internal(
+                        format!(
+                            "Errore durante la registrazione: {}",
                             error
                         )
                     )
-                } else {
-                    Err(
-                        Status::internal(
-                            error
-                        )
-                    )
-                }
+                )
             }
         }
     }
@@ -102,22 +125,26 @@ impl GeoRuggineController {
             }
 
 
+            Err(
+                AuthError::InvalidCredentials
+            ) => {
+                Err(
+                    Status::unauthenticated(
+                        "Credenziali non valide"
+                    )
+                )
+            }
+
+
             Err(error) => {
-                if error.contains(
-                    "Invalid credentials"
-                ) {
-                    Err(
-                        Status::unauthenticated(
+                Err(
+                    Status::internal(
+                        format!(
+                            "Errore durante il login: {}",
                             error
                         )
                     )
-                } else {
-                    Err(
-                        Status::internal(
-                            error
-                        )
-                    )
-                }
+                )
             }
         }
     }

@@ -146,23 +146,17 @@ impl GeoRuggineController {
 
     /*
      * GET USER STATS
+     *
+     * Operazione amministrativa:
+     * può essere eseguita soltanto da un ADMIN.
      */
     pub async fn handle_get_user_stats(
         &self,
         request: Request<UserStatsRequest>,
     ) -> Result<Response<StatsResponse>, Status> {
-        /*
-         * Per ora verifichiamo che
-         * il richiedente sia autenticato.
-         *
-         * La gestione di un vero ruolo admin
-         * verrà eventualmente aggiunta
-         * nella fase di rifinitura.
-         */
-        let _requesting_user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        self.require_admin(
+            &request
+        )?;
 
 
         let data =

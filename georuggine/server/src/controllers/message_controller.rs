@@ -180,20 +180,15 @@ impl GeoRuggineController {
 
 
     /*
-     * SERVER / ADMIN -> SINGOLO UTENTE
+     * ADMIN -> SINGOLO UTENTE
      */
     pub async fn handle_send_direct_message(
         &self,
         request: Request<SendDirectMessageRequest>,
     ) -> Result<Response<Ack>, Status> {
-        /*
-         * Per ora richiede semplicemente
-         * un JWT valido.
-         */
-        let _requesting_user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        self.require_admin(
+            &request
+        )?;
 
 
         let data =
@@ -258,20 +253,15 @@ impl GeoRuggineController {
 
 
     /*
-     * SERVER / ADMIN -> BROADCAST
+     * ADMIN -> BROADCAST
      */
     pub async fn handle_send_broadcast_message(
         &self,
         request: Request<SendBroadcastMessageRequest>,
     ) -> Result<Response<Ack>, Status> {
-        /*
-         * Anche qui, per ora,
-         * richiediamo un JWT valido.
-         */
-        let _requesting_user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        self.require_admin(
+            &request
+        )?;
 
 
         let data =
