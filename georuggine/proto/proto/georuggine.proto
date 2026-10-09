@@ -67,6 +67,18 @@ service GeoRuggineService {
 
 
     /*
+    * Recupera lo storico dei messaggi
+    * inviati dagli utenti al server.
+    *
+    * Operazione riservata agli ADMIN.
+    */
+    rpc GetMessagesToServer(
+        GetMessagesToServerRequest
+    )
+        returns (MessagesResponse);
+
+
+    /*
      * Server / futura interfaccia admin
      * -> singolo utente.
      */
@@ -84,6 +96,21 @@ service GeoRuggineService {
         SendBroadcastMessageRequest
     )
         returns (Ack);
+
+
+    /*
+    * Sottoscrizione ai messaggi in tempo reale.
+    *
+    * Il client autenticato mantiene aperto uno stream
+    * e riceve i nuovi messaggi a lui destinati:
+    *
+    * - messaggi diretti;
+    * - broadcast.
+    */
+    rpc SubscribeMessages(
+        SubscribeMessagesRequest
+    )
+        returns (stream MessageData);
 }
 
 
@@ -235,6 +262,25 @@ message SendMessageToServerRequest {
  * lo user_id viene ricavato dal JWT.
  */
 message GetMyMessagesRequest {
+}
+
+
+/*
+ * Richiesta per recuperare i messaggi inviati
+ * dagli utenti al server.
+ *
+ * Non richiede parametri perché l'autorizzazione
+ * viene verificata tramite il JWT.
+ */
+message GetMessagesToServerRequest {
+}
+
+
+/*
+ * Richiesta di sottoscrizione ai messaggi in tempo reale.
+ * L'identità dell'utente viene ricavata dal JWT.
+ */
+message SubscribeMessagesRequest {
 }
 
 

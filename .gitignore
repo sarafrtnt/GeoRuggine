@@ -10,3 +10,8 @@ Thumbs.db
 
 # IDE / editor local files
 .idea/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
