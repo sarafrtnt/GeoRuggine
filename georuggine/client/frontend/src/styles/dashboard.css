@@ -1,0 +1,166 @@
+
+.dashboard-layout {
+  min-height: 100vh;
+  background-color: var(--color-background);
+}
+
+.dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 32px;
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.dashboard-brand {
+  color: var(--color-primary-dark);
+  font-size: 22px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.dashboard-role {
+  padding: 6px 12px;
+  border-radius: 20px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dashboard-main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+
+.dashboard-main h1 {
+  color: var(--color-primary-dark);
+  margin: 0 0 24px;
+}
+
+.dashboard-card {
+  padding: 24px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.dashboard-card h2 {
+  margin: 0 0 16px;
+  color: var(--color-primary-dark);
+  font-size: 20px;
+}
+
+.trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.trip-actions button {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  background-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.trip-actions button:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+}
+
+.trip-actions button:disabled {
+  background-color: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.dashboard-stat-label {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+}
+
+.dashboard-stat-value {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-primary-dark);
+}
+
+
+.admin-user-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 480px;
+  margin-top: 20px;
+}
+
+.admin-user-form label {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.admin-user-form input {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.admin-user-form input:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.admin-user-form button {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  background-color: var(--color-primary);
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-user-form button:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.admin-selected-user {
+  margin: 24px 0 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.dashboard-card .auth-error {
+  margin-top: 12px;
+  color: #b91c1c;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-header {
+    padding: 16px;
+  }
+
+  .dashboard-main {
+    padding: 24px 16px;
+  }
+
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
