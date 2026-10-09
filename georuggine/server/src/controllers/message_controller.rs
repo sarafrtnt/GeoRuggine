@@ -1,4 +1,8 @@
 use tonic::{Request, Response, Status};
+use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::StreamExt;
+use std::pin::Pin;
+use tokio_stream::Stream;
 
 use proto::georuggine::{
     Ack,
@@ -8,12 +12,20 @@ use proto::georuggine::{
     SendBroadcastMessageRequest,
     SendDirectMessageRequest,
     SendMessageToServerRequest,
+    SubscribeMessagesRequest,
+    GetMessagesToServerRequest,
 };
 
 use crate::models::message::Message;
 
 use super::georuggine_controller::GeoRuggineController;
 
+/*
+ *  Pin<Box<...>>: fornisce il tipo di stream utilizzabile con Tonic, senza esporre il tipo concreto della sua implementazione.
+ *  servirà per la funzione subscribe_messages, che restituirà uno stream di messaggi in tempo reale.
+ */
+pub type MessageStream =
+    Pin<Box<dyn Stream<Item = Result<MessageData, Status>> + Send>>;
 
 impl GeoRuggineController {
 
@@ -57,6 +69,83 @@ impl GeoRuggineController {
         }
     }
 
+
+    /*
+    * Sottoscrizione ai messaggi in tempo reale.
+    *
+    * Ogni utente riceve soltanto:
+    * - messaggi diretti a lui;
+    * - messaggi broadcast.
+    */
+    pub async fn handle_subscribe_messages(
+        &self,
+        request: Request<SubscribeMessagesRequest>,
+    ) -> Result<Response<MessageStream>, Status> {
+
+        /*  
+         *  Recupera dal token JWT i dati dell'utente autenticato.
+         *  I claims contengono informazioni come l'UUID e il ruolo (DRIVER o ADMIN).
+        */
+        let claims = self.get_claims_from_request(&request)?;
+
+        /*  
+         *  Estrae l'UUID dell'utente dai claims.
+         *  claims.uid è una stringa, quindi la convertiamo nel tipo Uuid.
+         *  Se la stringa non rappresenta un UUID valido, restituiamo
+         *  un errore gRPC UNAUTHENTICATED.
+        */
+        let user_id = uuid::Uuid::parse_str(&claims.uid)
+            .map_err(|_| Status::unauthenticated("Invalid user id in token"))?;
+
+        let is_admin = claims.role.eq_ignore_ascii_case("ADMIN");
+
+        // Crea un ricevitore per questa sottoscrizione
+        let receiver = self.message_service.subscribe();
+
+        // Converte il canale Tokio in uno stream
+        let stream = BroadcastStream::new(receiver)
+            .filter_map(move |result| {
+                match result {
+                    Ok(message) => {
+                        // Un messaggio inviato da un utente al server ha:
+                        // - sender_id valorizzato
+                        // - receiver_id assente
+                        // - is_broadcast = false
+                        let is_message_to_server =
+                            message.sender_id.is_some()
+                            && message.receiver_id.is_none()
+                            && !message.is_broadcast;
+
+                        // Verifica se il messaggio può essere ricevuto
+                        // dall'utente che ha aperto lo stream.
+                        let can_receive =
+                            // I broadcast sono visibili a tutti gli utenti autenticati.
+                            message.is_broadcast
+
+                            // Un messaggio diretto è visibile soltanto al destinatario.
+                            || message.receiver_id == Some(user_id)
+
+                            // I messaggi inviati al server sono visibili soltanto agli ADMIN.
+                            || (is_admin && is_message_to_server);
+
+                        // Inoltra soltanto i messaggi autorizzati.
+                        if can_receive {
+                            Some(Ok(Self::message_to_proto(message)))
+                        } else {
+                            None
+                        }
+                    }
+                    Err(_) => {
+                        // Il ricevitore ha perso alcuni messaggi
+                        Some(Err(Status::data_loss(
+                            "Alcuni messaggi in tempo reale sono stati persi. Recuperare lo storico."
+                        )))
+                    }
+                }
+            });
+
+        Ok(Response::new(Box::pin(stream) as MessageStream))
+    }
 
     /*
      * UTENTE -> SERVER
@@ -180,6 +269,45 @@ impl GeoRuggineController {
 
 
     /*
+    * Recupera lo storico dei messaggi
+    * inviati dagli utenti al server.
+    *
+    * Operazione riservata agli ADMIN.
+    */
+    pub async fn handle_get_messages_to_server(
+        &self,
+        request: Request<GetMessagesToServerRequest>,
+    ) -> Result<Response<MessagesResponse>, Status> {
+
+        // Verifica il JWT e controlla che il ruolo sia ADMIN.
+        self.require_admin(&request)?;
+
+        // Recupera da PostgreSQL i messaggi inviati al server.
+        let messages = self.message_service
+            .get_messages_to_server()
+            .await
+            .map_err(|_| {
+                Status::internal(
+                    "Errore nel recupero dei messaggi inviati al server"
+                )
+            })?;
+
+        // Converte i messaggi del database nel formato protobuf.
+        let messages = messages
+            .into_iter()
+            .map(Self::message_to_proto)
+            .collect();
+
+        // Restituisce lo storico all'amministratore.
+        Ok(Response::new(MessagesResponse {
+            success: true,
+            message: "Messaggi recuperati correttamente".to_string(),
+            messages,
+        }))
+    }
+
+
+    /*
      * ADMIN -> SINGOLO UTENTE
      */
     pub async fn handle_send_direct_message(
@@ -220,14 +348,23 @@ impl GeoRuggineController {
                 receiver_id,
                 content,
             )
+            
+            /* Gestione errori
+            *   - Se il destinatario non esiste, restituisco un errore NOT_FOUND
+                - Altrimenti, restituisco un errore INTERNAL
+            */ 
             .await
             .map_err(|error| {
-                Status::internal(
-                    format!(
-                        "Errore nell'invio del messaggio diretto: {}",
-                        error
-                    )
-                )
+                match error {
+                    sqlx::Error::RowNotFound => {
+                        Status::not_found("Il destinatario non esiste")
+                    }
+                    _ => {
+                        Status::internal(
+                            "Errore nell'invio del messaggio diretto"
+                        )
+                    }
+                }
             })?;
 
 

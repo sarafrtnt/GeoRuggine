@@ -97,7 +97,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let auth_service =
         Arc::new(
             AuthService::new(
-                user_repository
+                user_repository.clone()
             )
         );
 
@@ -133,7 +133,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let message_service =
         Arc::new(
             MessageService::new(
-                message_repository
+                message_repository,
+                user_repository
             )
         );
 
