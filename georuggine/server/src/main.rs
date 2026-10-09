@@ -34,15 +34,30 @@ use server::{
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     /*
-     * Connessione PostgreSQL.
+     * Carica le variabili d'ambiente dal file .env,
+     * se presente.
+     *
+     * Le variabili già definite nell'ambiente
+     * di esecuzione hanno la precedenza.
      */
-    let database_url =
-        "postgresql://georuggine_user:georuggine_password@localhost:5432/georuggine_db";
+    dotenvy::dotenv().ok();
+
+
+    /*
+     * Connessione PostgreSQL.
+     *  Recupera l'URL di connessione a PostgreSQL
+     * dalle variabili d'ambiente caricate dal file .env.
+     *
+     * Se DATABASE_URL non è definita, il server
+     * termina con un errore esplicito.
+     */
+    let database_url = std::env::var("DATABASE_URL")
+    .expect("Variabile DATABASE_URL non configurata");
 
 
     let pool =
         PgPool::connect(
-            database_url
+            &database_url
         )
         .await?;
 
@@ -94,10 +109,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      * ------------------------------------------------
      */
 
+    /*
+    * Recupera il segreto JWT dalle variabili d'ambiente.
+    * Se non è configurato, il server non può avviarsi.
+    */
+    let jwt_secret = std::env::var("JWT_SECRET")
+    .expect("Variabile JWT_SECRET non configurata");
+
     let auth_service =
         Arc::new(
             AuthService::new(
-                user_repository.clone()
+                user_repository.clone(),
+                jwt_secret
             )
         );
 
@@ -309,9 +332,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      * ------------------------------------------------
      */
 
-    let address =
-        "127.0.0.1:50051"
-            .parse()?;
+    /*
+    * Recupera l'indirizzo del server gRPC
+    * dalle variabili d'ambiente.
+    *
+    * Se SERVER_ADDRESS non è definita,
+    * viene utilizzato l'indirizzo locale predefinito.
+    */
+    let server_address = std::env::var("SERVER_ADDRESS")
+        .unwrap_or_else(|_| "127.0.0.1:50051".to_string());
+
+    // Converte la stringa in un indirizzo di rete valido.
+    let address: std::net::SocketAddr = server_address.parse()?;
 
 
     println!(
