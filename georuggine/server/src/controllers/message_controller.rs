@@ -16,7 +16,10 @@ use proto::georuggine::{
     GetMessagesToServerRequest,
 };
 
-use crate::models::message::Message;
+use crate::{
+    models::message::Message,
+    services::message_service::MessageError,
+};
 
 use super::georuggine_controller::GeoRuggineController;
 
@@ -73,9 +76,14 @@ impl GeoRuggineController {
     /*
     * Sottoscrizione ai messaggi in tempo reale.
     *
-    * Ogni utente riceve soltanto:
-    * - messaggi diretti a lui;
-    * - messaggi broadcast.
+    * DRIVER:
+    * - riceve i messaggi diretti al proprio UUID;
+    * - riceve i broadcast.
+    *
+    * ADMIN:
+    * - riceve i messaggi diretti al proprio UUID;
+    * - riceve i broadcast;
+    * - riceve i messaggi inviati dagli utenti al server.
     */
     pub async fn handle_subscribe_messages(
         &self,
@@ -184,12 +192,34 @@ impl GeoRuggineController {
             )
             .await
             .map_err(|error| {
-                Status::internal(
-                    format!(
-                        "Errore nel salvataggio del messaggio: {}",
-                        error
-                    )
-                )
+                match error {
+                    // Il messaggio è vuoto oppure contiene soltanto spazi.
+                    MessageError::EmptyContent => {
+                        Status::invalid_argument(
+                            "Il messaggio non può essere vuoto"
+                        )
+                    }
+
+                    // Si è verificato un errore durante l'accesso a PostgreSQL.
+                    MessageError::Database(error) => {
+                        eprintln!(
+                            "Errore database durante l'invio del messaggio al server: {}",
+                            error
+                        );
+
+                        Status::internal(
+                            "Errore nel salvataggio del messaggio"
+                        )
+                    }
+
+                    // Questo caso non è previsto perché il messaggio
+                    // è destinato al server, non a un utente specifico.
+                    MessageError::ReceiverNotFound => {
+                        Status::internal(
+                            "Errore inatteso nell'invio del messaggio"
+                        )
+                    }
+                }
             })?;
 
 
@@ -349,20 +379,30 @@ impl GeoRuggineController {
                 content,
             )
             
-            /* Gestione errori
-            *   - Se il destinatario non esiste, restituisco un errore NOT_FOUND
-                - Altrimenti, restituisco un errore INTERNAL
-            */ 
+            /* 
+            * Gestione degli errori applicativi:
+            * - ReceiverNotFound -> NOT_FOUND
+            * - EmptyContent     -> INVALID_ARGUMENT
+            * - Database         -> INTERNAL
+            */
             .await
             .map_err(|error| {
                 match error {
-                    sqlx::Error::RowNotFound => {
+                    // Il destinatario non esiste nel database.
+                    MessageError::ReceiverNotFound => {
                         Status::not_found("Il destinatario non esiste")
                     }
-                    _ => {
-                        Status::internal(
-                            "Errore nell'invio del messaggio diretto"
-                        )
+
+                    // Il messaggio è vuoto oppure contiene soltanto spazi.
+                    MessageError::EmptyContent => {
+                        Status::invalid_argument("Il messaggio non può essere vuoto")
+                    }
+
+                    // Si è verificato un errore durante l'accesso a PostgreSQL.
+                    MessageError::Database(error) => {
+                        eprintln!("Errore database durante l'invio del messaggio: {}", error);
+
+                        Status::internal("Errore nell'invio del messaggio diretto")
                     }
                 }
             })?;
@@ -424,12 +464,34 @@ impl GeoRuggineController {
             )
             .await
             .map_err(|error| {
-                Status::internal(
-                    format!(
-                        "Errore nell'invio del broadcast: {}",
-                        error
-                    )
-                )
+                match error {
+                    // Il messaggio è vuoto oppure contiene soltanto spazi.
+                    MessageError::EmptyContent => {
+                        Status::invalid_argument(
+                            "Il messaggio non può essere vuoto"
+                        )
+                    }
+
+                    // Si è verificato un errore durante l'accesso a PostgreSQL.
+                    MessageError::Database(error) => {
+                        eprintln!(
+                            "Errore database durante l'invio del broadcast: {}",
+                            error
+                        );
+
+                        Status::internal(
+                            "Errore nell'invio del broadcast"
+                        )
+                    }
+
+                    // Questo caso non dovrebbe verificarsi per un broadcast,
+                    // perché non esiste un destinatario specifico.
+                    MessageError::ReceiverNotFound => {
+                        Status::internal(
+                            "Errore inatteso nell'invio del broadcast"
+                        )
+                    }
+                }
             })?;
 
 

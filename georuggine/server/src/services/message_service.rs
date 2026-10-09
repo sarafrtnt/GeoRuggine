@@ -9,6 +9,21 @@ use crate::{
     },
 };
 
+
+/*
+ * Errori applicativi della messaggistica.
+ *
+ * Distinguiamo gli errori di validazione
+ * dagli errori del database PostgreSQL.
+ */
+#[derive(Debug)]
+pub enum MessageError {
+    ReceiverNotFound,
+    EmptyContent,
+    Database(sqlx::Error),
+}
+
+
 #[derive(Clone)]
 pub struct MessageService {
     message_repository: MessageRepository,  //posso accedere ai messaggi tramite il repository
@@ -43,16 +58,24 @@ impl MessageService {
         &self,
         sender_id: Uuid,
         content: &str,
-    ) -> Result<Message, sqlx::Error> {
-        // Salva il messaggio in PostgreSQL
-        let message = self.message_repository
-            .create_user_to_server_message(
-                sender_id,
-                content,
-            )
-            .await?;
+    ) -> Result<Message, MessageError> {
 
-        // Pubblica il messaggio sul canale Tokio
+        // Elimina gli spazi all'inizio e alla fine del messaggio.
+        let content = content.trim();
+
+        // Impedisce l'invio di messaggi vuoti o composti solo da spazi.
+        if content.is_empty() {
+            return Err(MessageError::EmptyContent);
+        }
+
+        // Salva il messaggio in PostgreSQL.
+        let message = self.message_repository
+            .create_user_to_server_message(sender_id, content)
+            .await
+            .map_err(MessageError::Database)?;
+
+        // Pubblica il messaggio sul canale Tokio broadcast,
+        // così gli amministratori sottoscritti possono riceverlo.
         let _ = self.message_sender.send(message.clone());
 
         Ok(message)
@@ -63,23 +86,33 @@ impl MessageService {
         &self,
         receiver_id: Uuid,
         content: &str,
-    ) -> Result<Message, sqlx::Error> {
+    ) -> Result<Message, MessageError> {
+
+        // Elimina eventuali spazi all'inizio e alla fine del messaggio.
+        let content = content.trim();
+
+        // Impedisce l'invio di messaggi vuoti o composti solo da spazi.
+        if content.is_empty() {
+            return Err(MessageError::EmptyContent);
+        }
 
         //ricerca del destinatario del messaggio tramite il repository degli utenti
         let receiver = self.user_repository
         .find_by_id(receiver_id)
-        .await?;
+        .await
+        .map_err(MessageError::Database)?;
 
         //impedisco l'invio di un messaggio ad un destinatario inesistente, restituisco un errore
         if receiver.is_none() {
-            return Err(sqlx::Error::RowNotFound);
+            return Err(MessageError::ReceiverNotFound);
         }
 
 
         // Salva il messaggio nel database
         let message = self.message_repository
             .create_direct_message(receiver_id, content)
-            .await?;
+            .await
+            .map_err(MessageError::Database)?;
 
         // Notifica i client connessi
         let _ = self.message_sender.send(message.clone());
@@ -91,13 +124,23 @@ impl MessageService {
     pub async fn send_broadcast(
         &self,
         content: &str,
-    ) -> Result<Message, sqlx::Error> {
-        // Salva il messaggio nel database
+    ) -> Result<Message, MessageError> {
+
+        // Elimina gli spazi all'inizio e alla fine del messaggio.
+        let content = content.trim();
+
+        // Impedisce l'invio di broadcast vuoti o composti solo da spazi.
+        if content.is_empty() {
+            return Err(MessageError::EmptyContent);
+        }
+
+        // Salva il messaggio in PostgreSQL.
         let message = self.message_repository
             .create_broadcast_message(content)
-            .await?;
+            .await
+            .map_err(MessageError::Database)?;
 
-        // Notifica i client connessi
+        // Notifica i client connessi tramite il canale Tokio.
         let _ = self.message_sender.send(message.clone());
 
         Ok(message)
