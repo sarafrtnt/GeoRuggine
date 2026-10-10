@@ -1,53 +1,81 @@
-
+import { useState } from "react";
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
+import { startTrip, endTrip } from "../api/tripApi";
 
 function DriverDashboard() {
-  // Dati dimostrativi: saranno sostituiti dalle command Tauri quando verranno implementate
-  {/*
-    TODO: Sostituire questo oggetto statico con i dati reali.
-    Verosimilmente sarà una cosa tipo:
-    
-    const [tripId, setTripId] = useState(null);
-    const [status, setStatus] = useState("DISCONNECTED");
-    const [position, setPosition] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
+  const [tripId, setTripId] = useState(null);
+  const [status, setStatus] = useState("DISCONNECTED");
+  const [position, setPosition] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-    Il trip sarà considerato attivo quando esiste un tripId.
-    const tripActive = tripId !== null;
-  
- */}
-  const trip = {
-    active: false,
-    status: "DISCONNECTED",
-    position: null,
-  };
+  const tripActive = tripId !== null;
 
-  // TODO: Implementare handleStartTrip().
-  //
-  // 1. Impostare loading = true.
-  // 2. Invocare la command Tauri start_trip.
-  // 3. Attendere la risposta del server.
-  // 4. Recuperare il trip UUID restituito.
-  // 5. Aggiornare lo stato React solo dopo il successo.
-  // 6. Gestire eventuali errori.
-  //
-  // IMPORTANTE: non simulare l'avvio del viaggio
-  // modificando soltanto lo stato React.
+  async function handleStartTrip() {
+    setError("");
+    setLoading(true);
 
+    try {
+      const result = await startTrip();
 
-  // TODO: Implementare handleEndTrip().
-  //
-  // 1. Verificare che esista un trip attivo.
-  // 2. Impostare loading = true.
-  // 3. Invocare la command Tauri end_trip.
-  // 4. Attendere la conferma del server.
-  // 5. Azzerare tripId, status e position dopo il successo.
-  // 6. Gestire eventuali errori.
-  //
-  // Il tracking effettivo sarà gestito da Sara nel backend Rust.
+      /*
+       * Il server può restituire il trip_id anche se
+       * esisteva già un viaggio attivo.
+       *
+       * In entrambi i casi recuperiamo l'identificativo
+       * del viaggio e sincronizziamo la UI.
+       */
+      if (result.trip_id) {
+        setTripId(result.trip_id);
+        return;
+      }
 
+      setError(
+        result.message || "Impossibile avviare il viaggio."
+      );
+    } catch (err) {
+      setError(
+        typeof err === "string"
+          ? err
+          : err?.message ?? "Errore durante l'avvio del viaggio."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleEndTrip() {
+    if (!tripId) {
+      return;
+    }
+
+    setError("");
+    setLoading(true);
+
+    try {
+      const result = await endTrip();
+
+      if (!result.success) {
+        setError(
+          result.message || "Impossibile terminare il viaggio."
+        );
+        return;
+      }
+
+      setTripId(null);
+      setStatus("DISCONNECTED");
+      setPosition(null);
+    } catch (err) {
+      setError(
+        typeof err === "string"
+          ? err
+          : err?.message ?? "Errore durante la chiusura del viaggio."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // TODO: Integrare il recupero dello stato del trip.
   //
@@ -60,19 +88,16 @@ function DriverDashboard() {
   // Questo sarà importante anche per la recovery del trip.
 
   // TODO: Integrare gli aggiornamenti del tracking.
-  
-
+  //
   // Concordare con Sara come ricevere:
   // - stato corrente (MOVING/STOPPED/DISCONNECTED);
   // - ultima posizione;
   // - identificativo del trip attivo.
   //
   // Possibili soluzioni:
-  // - eventi Tauri emessi dal backend; 
+  // - eventi Tauri emessi dal backend;
   //      --> nel caso aggiungere useEffect che registri il listener e lo rimuova durante il cleanup.
   // - command per recuperare lo stato corrente.
-
-
 
   return (
     <DashboardLayout title="Dashboard conducente" role="DRIVER">
@@ -80,35 +105,38 @@ function DriverDashboard() {
         <h2>Viaggio corrente</h2>
 
         <p>
-          {trip.active
+          {tripActive
             ? "Viaggio in corso"
             : "Nessun viaggio attivo"}
         </p>
 
         <div className="trip-actions">
-          {/* TODO: Collegare il pulsante a handleStartTrip.
-              Aggiungere onClick={handleStartTrip}.
-              Disabilitarlo anche durante loading.
-              Sostituire trip.active con tripActive.
-          */}
-          <button type="button" disabled={trip.active}>
-            Avvia viaggio
+          <button
+            type="button"
+            onClick={handleStartTrip}
+            disabled={tripActive || loading}
+          >
+            {loading && !tripActive
+              ? "Avvio..."
+              : "Avvia viaggio"}
           </button>
 
-          {/* TODO: Collegare il pulsante a handleEndTrip.
-              Aggiungere onClick={handleEndTrip}.
-              Disabilitarlo anche durante loading.
-              Sostituire trip.active con tripActive.
-          */}
-          <button type="button" disabled={!trip.active}>
-            Termina viaggio
+          <button
+            type="button"
+            onClick={handleEndTrip}
+            disabled={!tripActive || loading}
+          >
+            {loading && tripActive
+              ? "Chiusura..."
+              : "Termina viaggio"}
           </button>
         </div>
 
-        {/* TODO: Visualizzare eventuali errori restituiti
-            dalle command Tauri (es. sessione scaduta,
-            connessione assente, trip non valido).
-        */}
+        {error && (
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
+        )}
       </section>
 
       <section className="dashboard-grid">
@@ -116,13 +144,13 @@ function DriverDashboard() {
           <p className="dashboard-stat-label">
             Stato corrente
           </p>
-          
-          {/* TODO: Sostituire trip.status con lo stato reale
-              restituito dal backend.
+
+          {/* TODO: Aggiornare status con lo stato reale
+              restituito dal backend durante il tracking.
               Non calcolare MOVING/STOPPED in React.
           */}
           <p className="dashboard-stat-value">
-            {trip.status}
+            {status}
           </p>
         </div>
 
@@ -131,13 +159,13 @@ function DriverDashboard() {
             Ultima posizione
           </p>
 
-          {/* TODO: Sostituire trip.position con le coordinate
-              ricevute dal backend Tauri.
+          {/* TODO: Aggiornare position con le coordinate
+              ricevute dal backend Tauri durante il tracking.
               Gestire il caso in cui non siano ancora disponibili.
           */}
           <p className="dashboard-stat-value">
-            {trip.position
-              ? `${trip.position.latitude}, ${trip.position.longitude}`
+            {position
+              ? `${position.latitude}, ${position.longitude}`
               : "Non disponibile"}
           </p>
         </div>
@@ -147,7 +175,7 @@ function DriverDashboard() {
           Il componente gestirà GetMyStats tramite Tauri.
           Non sarà necessario calcolare le statistiche qui.
       */}
-      <StatsPanel/>
+      <StatsPanel />
     </DashboardLayout>
   );
 }
