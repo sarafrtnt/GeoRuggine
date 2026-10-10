@@ -29,6 +29,8 @@ use proto::georuggine::{
     StatsRequest,
     StatsResponse,
     UserStatsRequest,
+    GetActiveTripRequest,
+    GetActiveTripResponse,
 };
 
 use super::message_controller::MessageStream;
@@ -268,6 +270,16 @@ impl GeoRuggineService for GeoRuggineController {
         request: Request<StartTripRequest>,
     ) -> Result<Response<StartTripResponse>, Status> {
         self.handle_start_trip(
+            request
+        )
+        .await
+    }
+
+    async fn get_active_trip(
+        &self,
+        request: Request<GetActiveTripRequest>,
+    ) -> Result<Response<GetActiveTripResponse>, Status> {
+        self.handle_get_active_trip(
             request
         )
         .await

@@ -3,7 +3,10 @@ use std::{
     time::Duration,
 };
 
-use proto::georuggine::PositionUpdate;
+use proto::georuggine::{
+    GetActiveTripRequest,
+    PositionUpdate,
+};
 
 use tauri::{
     AppHandle,
@@ -31,6 +34,7 @@ use crate::{
 
 
 const TRACKING_INTERVAL_SECS: u64 = 30;
+const RETRY_INTERVAL_SECS: u64 = 5;
 
 
 /*
@@ -40,9 +44,7 @@ const TRACKING_INTERVAL_SECS: u64 = 30;
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct TrackingUpdate {
     pub trip_id: String,
-
     pub status: String,
-
     pub position: Coordinate,
 }
 
@@ -61,7 +63,6 @@ pub struct TrackingUpdate {
 fn status_from_server_message(
     message: &str,
 ) -> Option<String> {
-
     if message.contains("Moving") {
         return Some(
             "MOVING".to_string()
@@ -96,26 +97,28 @@ fn status_from_server_message(
  * 4. notifica React tramite evento Tauri;
  * 5. attende 30 secondi;
  * 6. ripete.
+ *
+ * Se il server non è raggiungibile,
+ * il client passa a DISCONNECTED e
+ * ritenta la stessa posizione ogni 5 secondi.
+ *
+ * Se il server viene riavviato e perde
+ * lo stato runtime del trip, il client
+ * richiede il recupero del trip tramite
+ * GetActiveTrip e poi riprende il tracking.
  */
 pub fn spawn_tracking_task(
     app: AppHandle,
-
     client_state:
         Arc<Mutex<ClientState>>,
-
     network:
         NetworkClient,
-
     token: String,
-
     trip_id: String,
-
     start_position: Coordinate,
 ) -> JoinHandle<()> {
-
     tokio::spawn(
         async move {
-
             /*
              * Configurazione della simulazione.
              *
@@ -135,21 +138,34 @@ pub fn spawn_tracking_task(
                     10,
                 );
 
-
             let mut walker =
                 RandomWalker::new(
                     config
                 );
 
+            /*
+             * Se un invio fallisce, conserviamo
+             * la posizione non ancora consegnata
+             * e ritentiamo quella stessa posizione.
+             */
+            let mut pending_position:
+                Option<Coordinate> =
+                None;
 
             loop {
-
                 /*
-                 * Calcolo della prossima posizione.
+                 * Generiamo una nuova posizione soltanto
+                 * se non esiste già una posizione
+                 * in attesa di essere inviata.
                  */
                 let position =
-                    walker.next_position();
+                    match pending_position {
+                        Some(position) =>
+                            position,
 
+                        None =>
+                            walker.next_position(),
+                    };
 
                 /*
                  * Creiamo un client autenticato.
@@ -173,7 +189,6 @@ pub fn spawn_tracking_task(
                         }
                     };
 
-
                 /*
                  * Invio posizione al server.
                  */
@@ -195,17 +210,17 @@ pub fn spawn_tracking_task(
                         )
                         .await;
 
-
                 match response {
-
                     Ok(response) => {
                         let ack =
                             response.into_inner();
 
-
                         /*
-                         * Se il server rifiuta la posizione,
-                         * interrompiamo il tracking.
+                         * Se il server rifiuta la posizione
+                         * perché, dopo un riavvio, non conosce
+                         * più il trip nello stato runtime,
+                         * proviamo a recuperarlo da PostgreSQL
+                         * tramite GetActiveTrip.
                          */
                         if !ack.success {
                             log::error!(
@@ -213,9 +228,119 @@ pub fn spawn_tracking_task(
                                 ack.message
                             );
 
+                            if ack.message.contains(
+                                "L'utente non ha un trip attivo"
+                            ) {
+                                log::info!(
+                                    "Tentativo di recovery del trip {}",
+                                    trip_id
+                                );
+
+                                let recovery =
+                                    grpc_client
+                                        .get_active_trip(
+                                            Request::new(
+                                                GetActiveTripRequest {}
+                                            )
+                                        )
+                                        .await;
+
+                                match recovery {
+                                    Ok(response) => {
+                                        let recovered =
+                                            response.into_inner();
+
+                                        /*
+                                         * Il server ha recuperato
+                                         * proprio il trip che il client
+                                         * stava già utilizzando.
+                                         */
+                                        if recovered.active
+                                            && recovered.trip_id
+                                                == trip_id
+                                        {
+                                            log::info!(
+                                                "Trip {} recuperato correttamente",
+                                                trip_id
+                                            );
+
+                                            /*
+                                             * Conserviamo la posizione
+                                             * corrente e la ritenteremo
+                                             * dopo 5 secondi.
+                                             */
+                                            pending_position =
+                                                Some(position);
+
+                                            tokio::time::sleep(
+                                                Duration::from_secs(
+                                                    RETRY_INTERVAL_SECS
+                                                )
+                                            )
+                                            .await;
+
+                                            continue;
+                                        }
+
+                                        /*
+                                         * Il database non contiene
+                                         * più il trip che il client
+                                         * stava utilizzando.
+                                         */
+                                        log::error!(
+                                            "Impossibile recuperare il trip {}",
+                                            trip_id
+                                        );
+
+                                        break;
+                                    }
+
+                                    Err(error) => {
+                                        /*
+                                         * La recovery può fallire
+                                         * temporaneamente se il server
+                                         * non è ancora completamente
+                                         * disponibile.
+                                         *
+                                         * Manteniamo quindi la posizione
+                                         * pendente e riproviamo.
+                                         */
+                                        log::error!(
+                                            "Errore durante il recovery del trip: {}",
+                                            error
+                                        );
+
+                                        pending_position =
+                                            Some(position);
+
+                                        tokio::time::sleep(
+                                            Duration::from_secs(
+                                                RETRY_INTERVAL_SECS
+                                            )
+                                        )
+                                        .await;
+
+                                        continue;
+                                    }
+                                }
+                            }
+
+                            /*
+                             * Se il server rifiuta la posizione
+                             * per un motivo diverso dalla perdita
+                             * dello stato runtime, interrompiamo
+                             * il tracking.
+                             */
                             break;
                         }
 
+                        /*
+                         * L'invio è riuscito.
+                         * Non abbiamo più una posizione
+                         * in attesa di consegna.
+                         */
+                        pending_position =
+                            None;
 
                         let status =
                             status_from_server_message(
@@ -224,7 +349,6 @@ pub fn spawn_tracking_task(
                             .unwrap_or_else(|| {
                                 "UNKNOWN".to_string()
                             });
-
 
                         /*
                          * Aggiorniamo lo stato locale.
@@ -235,17 +359,14 @@ pub fn spawn_tracking_task(
                                     .lock()
                                     .await;
 
-
                             state.update_position(
                                 position
                             );
-
 
                             state.update_status(
                                 status.clone()
                             );
                         }
-
 
                         /*
                          * Informiamo React.
@@ -260,7 +381,6 @@ pub fn spawn_tracking_task(
                                 position,
                             };
 
-
                         if let Err(error) =
                             app.emit(
                                 "tracking-update",
@@ -272,8 +392,19 @@ pub fn spawn_tracking_task(
                                 error
                             );
                         }
-                    }
 
+                        /*
+                         * Dopo un invio riuscito
+                         * rispettiamo l'intervallo normale
+                         * di 30 secondi.
+                         */
+                        tokio::time::sleep(
+                            Duration::from_secs(
+                                TRACKING_INTERVAL_SECS
+                            )
+                        )
+                        .await;
+                    }
 
                     Err(error) => {
                         log::error!(
@@ -281,21 +412,74 @@ pub fn spawn_tracking_task(
                             error
                         );
 
-                        break;
+                        /*
+                         * Conserviamo la posizione corrente
+                         * per ritentare esattamente lo stesso
+                         * aggiornamento al prossimo tentativo.
+                         */
+                        pending_position =
+                            Some(position);
+
+                        /*
+                         * Il viaggio rimane attivo,
+                         * ma il client passa a DISCONNECTED.
+                         *
+                         * Manteniamo l'ultima posizione
+                         * effettivamente confermata dal server.
+                         */
+                        let last_position = {
+                            let mut state =
+                                client_state
+                                    .lock()
+                                    .await;
+
+                            state.update_status(
+                                "DISCONNECTED".to_string()
+                            );
+
+                            state.current_position
+                        };
+
+                        /*
+                         * Informiamo React.
+                         */
+                        let update =
+                            TrackingUpdate {
+                                trip_id:
+                                    trip_id.clone(),
+
+                                status:
+                                    "DISCONNECTED".to_string(),
+
+                                position:
+                                    last_position,
+                            };
+
+                        if let Err(emit_error) =
+                            app.emit(
+                                "tracking-update",
+                                update,
+                            )
+                        {
+                            log::error!(
+                                "Errore emissione evento DISCONNECTED: {}",
+                                emit_error
+                            );
+                        }
+
+                        /*
+                         * Il task non termina.
+                         * Attendiamo 5 secondi e poi
+                         * ritentiamo la stessa posizione.
+                         */
+                        tokio::time::sleep(
+                            Duration::from_secs(
+                                RETRY_INTERVAL_SECS
+                            )
+                        )
+                        .await;
                     }
                 }
-
-
-                /*
-                 * La traccia richiede un invio
-                 * delle coordinate ogni 30 secondi.
-                 */
-                tokio::time::sleep(
-                    Duration::from_secs(
-                        TRACKING_INTERVAL_SECS
-                    )
-                )
-                .await;
             }
         }
     )
