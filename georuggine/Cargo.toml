@@ -2,7 +2,7 @@
 members = [
     "proto",
     "server",
-    "client"
+    "client/src-tauri"
 ]
 
 resolver = "2"

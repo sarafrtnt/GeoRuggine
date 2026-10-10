@@ -1,0 +1,41 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export async function loginUser(username, password) {
+  return await invoke("login", {
+    username,
+    password,
+  });
+}
+
+export async function registerUser(username, password) {
+  return await invoke("register", {
+    username,
+    password,
+  });
+}
+
+export function getRoleFromToken(token) {
+  try {
+    const parts = token.split(".");
+
+    if (parts.length !== 3) {
+      throw new Error("JWT non valido");
+    }
+
+    let payload = parts[1]
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+
+    while (payload.length % 4 !== 0) {
+      payload += "=";
+    }
+
+    const claims = JSON.parse(
+      atob(payload)
+    );
+
+    return claims.role ?? null;
+  } catch {
+    return null;
+  }
+}
