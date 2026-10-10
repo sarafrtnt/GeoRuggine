@@ -3,14 +3,17 @@ mod network;
 mod randomwalker;
 mod state;
 
+use commands::state::get_client_state;
+
 use commands::auth::{
     login,
     register,
 };
 
 use commands::trip::{
-    end_trip,
     start_trip,
+    recover_trip,
+    end_trip,
 };
 
 use state::{
@@ -45,7 +48,9 @@ pub fn run() {
                 register,
                 login,
                 start_trip,
+                recover_trip,
                 end_trip,
+                get_client_state,
             ]
         )
 

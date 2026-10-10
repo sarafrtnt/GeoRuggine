@@ -1,5 +1,6 @@
 use proto::georuggine::{
     EndTripRequest,
+    GetActiveTripRequest,
     StartTripRequest,
 };
 
@@ -26,6 +27,13 @@ pub struct StartTripResult {
 pub struct EndTripResult {
     pub success: bool,
     pub message: String,
+}
+
+
+#[derive(Debug, Serialize)]
+pub struct RecoverTripResult {
+    pub active: bool,
+    pub trip_id: String,
 }
 
 
@@ -170,6 +178,197 @@ pub async fn start_trip(
             message:
                 response.message,
 
+            trip_id:
+                response.trip_id,
+        }
+    )
+}
+
+
+#[tauri::command]
+pub async fn recover_trip(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RecoverTripResult, String> {
+
+    /*
+     * La recovery viene eseguita dopo il login.
+     * Recuperiamo quindi il JWT già salvato
+     * nel ClientState.
+     */
+    let token = {
+        let client_state =
+            state.client.lock().await;
+
+        client_state
+            .token
+            .clone()
+            .ok_or_else(|| {
+                "Utente non autenticato"
+                    .to_string()
+            })?
+    };
+
+
+    /*
+     * Recuperiamo la connessione gRPC.
+     */
+    let network = {
+        let network =
+            state.network.lock().await;
+
+        network
+            .clone()
+            .ok_or_else(|| {
+                "Connessione al server non disponibile"
+                    .to_string()
+            })?
+    };
+
+
+    /*
+     * Chiediamo al server se per l'utente
+     * autenticato esiste già un trip aperto.
+     *
+     * GetActiveTrip non crea un nuovo viaggio:
+     * esegue solamente il recupero dello stato
+     * persistito lato server.
+     */
+    let mut client =
+        network
+            .authenticated_client(
+                &token
+            )?;
+
+
+    let response =
+        client
+            .get_active_trip(
+                Request::new(
+                    GetActiveTripRequest {}
+                )
+            )
+            .await
+            .map_err(|error| {
+                format!(
+                    "Errore durante il recupero del viaggio: {}",
+                    error.message()
+                )
+            })?
+            .into_inner();
+
+
+    /*
+     * Nessun trip attivo lato server.
+     *
+     * Manteniamo anche lo stato locale coerente
+     * con questa informazione.
+     */
+    if !response.active
+        || response.trip_id.is_empty()
+    {
+        {
+            let mut client_state =
+                state.client.lock().await;
+
+            client_state.end_trip();
+        }
+
+
+        /*
+         * Se per qualche motivo esistesse ancora
+         * un vecchio task locale, lo interrompiamo.
+         */
+        {
+            let mut tracking_task =
+                state
+                    .tracking_task
+                    .lock()
+                    .await;
+
+            if let Some(task) =
+                tracking_task.take()
+            {
+                task.abort();
+            }
+        }
+
+
+        return Ok(
+            RecoverTripResult {
+                active: false,
+                trip_id: String::new(),
+            }
+        );
+    }
+
+
+    /*
+     * Il server ha trovato un trip ancora aperto.
+     * Ripristiniamo il riferimento anche
+     * nel ClientState locale.
+     */
+    {
+        let mut client_state =
+            state.client.lock().await;
+
+        client_state.start_trip(
+            response.trip_id.clone()
+        );
+    }
+
+
+    /*
+     * Riprendiamo il tracking automatico.
+     *
+     * Usiamo la posizione corrente mantenuta
+     * dal ClientState come punto di partenza
+     * del RandomWalker.
+     */
+    let start_position = {
+        let client_state =
+            state.client.lock().await;
+
+        client_state.current_position
+    };
+
+
+    /*
+     * Anche durante la recovery garantiamo
+     * che esista al massimo un tracking task.
+     */
+    let mut tracking_task =
+        state
+            .tracking_task
+            .lock()
+            .await;
+
+
+    if let Some(task) =
+        tracking_task.take()
+    {
+        task.abort();
+    }
+
+
+    let task =
+        spawn_tracking_task(
+            app.clone(),
+            state.client.clone(),
+            network.clone(),
+            token.clone(),
+            response.trip_id.clone(),
+            start_position,
+        );
+
+
+    *tracking_task =
+        Some(task);
+
+
+    Ok(
+        RecoverTripResult {
+            active: true,
             trip_id:
                 response.trip_id,
         }

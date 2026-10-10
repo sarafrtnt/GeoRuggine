@@ -7,3 +7,11 @@ export async function startTrip() {
 export async function endTrip() {
   return await invoke("end_trip");
 }
+
+export async function getClientState() {
+  return await invoke("get_client_state");
+}
+
+export async function recoverTrip() {
+  return await invoke("recover_trip");
+}

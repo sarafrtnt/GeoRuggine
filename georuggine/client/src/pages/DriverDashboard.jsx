@@ -7,6 +7,8 @@ import StatsPanel from "../components/StatsPanel";
 import {
   startTrip,
   endTrip,
+  getClientState,
+  recoverTrip,
 } from "../api/tripApi";
 
 
@@ -32,29 +34,45 @@ function DriverDashboard() {
 
 
   /*
+   * Tracking + recovery dello stato corrente.
+   *
    * Gli aggiornamenti del tracking vengono ricevuti
    * tramite l'evento Tauri "tracking-update",
    * emesso dal backend Rust dopo ogni SendPosition.
    *
-   * Il listener viene registrato nel useEffect
-   * e rimosso nel cleanup quando la dashboard
-   * viene smontata.
+   * Il listener viene registrato prima di recuperare
+   * lo stato corrente. In questo modo evitiamo di
+   * perdere eventuali aggiornamenti emessi durante
+   * l'inizializzazione della dashboard.
    *
-   * Ogni aggiornamento contiene:
-   * - identificativo del trip attivo;
-   * - stato restituito dal server
-   *   (MOVING / STOPPED / DISCONNECTED);
-   * - ultima posizione ricevuta.
+   * Il recupero avviene in due fasi:
    *
-   * La logica MOVING / STOPPED non viene calcolata
-   * lato React: il server rimane autorevole
-   * sulla macchina a stati.
+   * 1. controlliamo prima ClientState tramite
+   *    getClientState();
+   *
+   * 2. se il client locale non conosce alcun trip,
+   *    chiediamo al server tramite recoverTrip()
+   *    se esiste un viaggio ancora aperto.
+   *
+   * In questo modo un semplice refresh della UI
+   * non riavvia inutilmente il tracking task,
+   * mentre dopo una chiusura completa dell'app
+   * il trip può essere recuperato dal server.
+   *
+   * La logica MOVING / STOPPED / DISCONNECTED
+   * continua a essere calcolata lato server.
    */
   useEffect(() => {
     let unlisten = null;
+    let cancelled = false;
 
 
-    async function registerTrackingListener() {
+    async function initializeTracking() {
+
+      /*
+       * Registriamo prima il listener degli
+       * aggiornamenti live del tracking.
+       */
       unlisten =
         await listen(
           "tracking-update",
@@ -78,13 +96,142 @@ function DriverDashboard() {
             );
           }
         );
+
+
+      try {
+
+        /*
+         * Prima controlliamo lo stato già mantenuto
+         * dal backend Tauri.
+         *
+         * Questo copre, per esempio, il caso di un
+         * refresh della dashboard durante un trip.
+         */
+        const currentState =
+          await getClientState();
+
+
+        if (cancelled) {
+          return;
+        }
+
+
+        /*
+         * Se Tauri conosce già il trip attivo,
+         * non dobbiamo eseguire una recovery
+         * dal server e soprattutto non dobbiamo
+         * riavviare il tracking task.
+         */
+        if (currentState.current_trip_id) {
+
+          setTripId(
+            currentState.current_trip_id
+          );
+
+
+          setStatus(
+            currentState.status
+            || "DISCONNECTED"
+          );
+
+
+          setPosition(
+            currentState.current_position
+          );
+
+
+          return;
+        }
+
+
+        /*
+         * Il client locale non conosce alcun trip.
+         *
+         * Potrebbe però esistere ancora un trip
+         * aperto lato server, per esempio dopo
+         * la chiusura e il riavvio dell'app.
+         */
+        const recovery =
+          await recoverTrip();
+
+
+        if (cancelled) {
+          return;
+        }
+
+
+        /*
+         * Nessun trip aperto è stato trovato
+         * neppure lato server.
+         */
+        if (!recovery.active
+            || !recovery.trip_id) {
+
+          setTripId(null);
+
+          setStatus(
+            "DISCONNECTED"
+          );
+
+          setPosition(null);
+
+          return;
+        }
+
+
+        /*
+         * recoverTrip() ha ricostruito il ClientState
+         * e ha fatto ripartire il tracking task.
+         *
+         * Recuperiamo quindi lo stato locale appena
+         * aggiornato per sincronizzare subito la UI.
+         */
+        const recoveredState =
+          await getClientState();
+
+
+        if (cancelled) {
+          return;
+        }
+
+
+        setTripId(
+          recoveredState.current_trip_id
+          || recovery.trip_id
+        );
+
+
+        setStatus(
+          recoveredState.status
+          || "DISCONNECTED"
+        );
+
+
+        setPosition(
+          recoveredState.current_position
+        );
+
+      } catch (err) {
+
+        if (!cancelled) {
+          setError(
+            String(err)
+          );
+        }
+      }
     }
 
 
-    registerTrackingListener();
+    initializeTracking();
 
 
+    /*
+     * Cleanup del listener Tauri quando
+     * la dashboard viene smontata.
+     */
     return () => {
+      cancelled = true;
+
       if (unlisten) {
         unlisten();
       }
@@ -105,8 +252,8 @@ function DriverDashboard() {
        * Il server può restituire il trip_id
        * anche se esisteva già un trip attivo.
        *
-       * In questo caso sincronizziamo
-       * comunque la UI.
+       * In questo caso sincronizziamo comunque
+       * la UI con il trip restituito dal server.
        */
       if (result.trip_id) {
         setTripId(
@@ -158,6 +305,10 @@ function DriverDashboard() {
       }
 
 
+      /*
+       * Se EndTrip ha successo, resettiamo
+       * anche lo stato mostrato nella dashboard.
+       */
       setTripId(null);
 
       setStatus(
@@ -175,17 +326,6 @@ function DriverDashboard() {
       setLoading(false);
     }
   }
-
-
-  // TODO: Integrare il recupero dello stato del trip.
-  //
-  // Quando la dashboard viene aperta, potrebbe esserci
-  // già un viaggio attivo (ad esempio dopo un cambio pagina).
-  //
-  // Dovremo recuperare lo stato corrente dal backend Tauri
-  // anziché inizializzare sempre tripId a null.
-  //
-  // Questo sarà importante anche per la recovery del trip.
 
 
   return (
@@ -298,6 +438,10 @@ function DriverDashboard() {
        * TODO: Integrare StatsPanel con le statistiche reali.
        * Il componente gestirà GetMyStats tramite Tauri.
        * Non sarà necessario calcolare le statistiche qui.
+       *
+       * Questo TODO rimane perché appartiene
+       * all'integrazione delle statistiche e non
+       * è stato ancora completato.
        */}
       <StatsPanel />
 
