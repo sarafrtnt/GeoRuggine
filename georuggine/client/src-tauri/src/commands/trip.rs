@@ -4,9 +4,13 @@ use proto::georuggine::{
 };
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{
+    AppHandle,
+    State,
+};
 use tonic::Request;
 
+use crate::commands::tracking::spawn_tracking_task;
 use crate::state::AppState;
 
 
@@ -27,6 +31,7 @@ pub struct EndTripResult {
 
 #[tauri::command]
 pub async fn start_trip(
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<StartTripResult, String> {
 
@@ -109,6 +114,54 @@ pub async fn start_trip(
     }
 
 
+    /*
+     * Se abbiamo un trip valido,
+     * avviamo il tracking automatico.
+     */
+    if !response.trip_id.is_empty() {
+
+        let start_position = {
+            let client_state =
+                state.client.lock().await;
+
+            client_state.current_position
+        };
+
+
+        /*
+         * Evitiamo che possano esistere
+         * due task di tracking contemporaneamente.
+         */
+        let mut tracking_task =
+            state
+                .tracking_task
+                .lock()
+                .await;
+
+
+        if let Some(task) =
+            tracking_task.take()
+        {
+            task.abort();
+        }
+
+
+        let task =
+            spawn_tracking_task(
+                app.clone(),
+                state.client.clone(),
+                network.clone(),
+                token.clone(),
+                response.trip_id.clone(),
+                start_position,
+            );
+
+
+        *tracking_task =
+            Some(task);
+    }
+
+
     Ok(
         StartTripResult {
             success:
@@ -179,6 +232,27 @@ pub async fn end_trip(
                     .to_string()
             })?
     };
+
+
+    /*
+     * Fermiamo prima il task di tracking,
+     * così non possono partire nuovi SendPosition
+     * durante la chiusura del trip.
+     */
+    {
+        let mut tracking_task =
+            state
+                .tracking_task
+                .lock()
+                .await;
+
+
+        if let Some(task) =
+            tracking_task.take()
+        {
+            task.abort();
+        }
+    }
 
 
     let mut client =

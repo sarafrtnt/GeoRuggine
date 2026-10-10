@@ -1,4 +1,9 @@
-use tokio::sync::Mutex;
+use std::sync::Arc;
+
+use tokio::{
+    sync::Mutex,
+    task::JoinHandle,
+};
 
 use crate::network::client::NetworkClient;
 
@@ -146,28 +151,38 @@ impl ClientState {
 // aperta anche quando il server non è ancora disponibile.
 pub struct AppState {
     pub client:
-        Mutex<ClientState>,
+        Arc<Mutex<ClientState>>,
 
     pub network:
-        Mutex<Option<NetworkClient>>,
+        Arc<Mutex<Option<NetworkClient>>>,
+
+    pub tracking_task:
+        Arc<Mutex<Option<JoinHandle<()>>>>,
 }
 
-
 impl AppState {
-
     pub fn new(
         start_position: Coordinate,
     ) -> Self {
         Self {
             client:
-                Mutex::new(
-                    ClientState::new(
-                        start_position
+                Arc::new(
+                    Mutex::new(
+                        ClientState::new(
+                            start_position
+                        )
                     )
                 ),
 
             network:
-                Mutex::new(None),
+                Arc::new(
+                    Mutex::new(None)
+                ),
+
+            tracking_task:
+                Arc::new(
+                    Mutex::new(None)
+                ),
         }
     }
 }
