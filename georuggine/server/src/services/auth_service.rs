@@ -33,7 +33,6 @@ use crate::{
 };
 
 
-const JWT_SECRET: &str = "secret";
 
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -112,15 +111,18 @@ impl std::error::Error for AuthError {}
 #[derive(Clone)]
 pub struct AuthService {
     user_repository: UserRepository,
+    jwt_secret: String, // Chiave segreta per la firma dei token JWT
 }
 
 
 impl AuthService {
     pub fn new(
         user_repository: UserRepository,
+        jwt_secret: String, //la chiave segreta viene passata come parametro così si potrà leggere dal file .env all'avvio del server
     ) -> Self {
         Self {
             user_repository,
+            jwt_secret,
         }
     }
 
@@ -353,7 +355,7 @@ impl AuthService {
             &Header::default(),
             &claims,
             &EncodingKey::from_secret(
-                JWT_SECRET.as_bytes()
+                self.jwt_secret.as_bytes()
             ),
         )
         .map_err(
@@ -382,7 +384,7 @@ impl AuthService {
             decode::<Claims>(
                 token,
                 &DecodingKey::from_secret(
-                    JWT_SECRET.as_bytes()
+                    self.jwt_secret.as_bytes()
                 ),
                 &validation,
             )

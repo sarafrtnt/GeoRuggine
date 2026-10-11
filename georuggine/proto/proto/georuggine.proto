@@ -22,6 +22,17 @@ service GeoRuggineService {
     rpc StartTrip(StartTripRequest)
         returns (StartTripResponse);
 
+    /*
+     * Recupera l'eventuale trip ancora attivo
+     * dell'utente autenticato.
+     *
+     * Questa RPC non crea un nuovo viaggio.
+     * Serve al client per ricostruire il proprio
+     * stato dopo un riavvio o una riconnessione.
+     */
+    rpc GetActiveTrip(GetActiveTripRequest)
+        returns (GetActiveTripResponse);
+
     rpc SendPosition(PositionUpdate)
         returns (Ack);
 
@@ -67,6 +78,18 @@ service GeoRuggineService {
 
 
     /*
+     * Recupera lo storico dei messaggi
+     * inviati dagli utenti al server.
+     *
+     * Operazione riservata agli ADMIN.
+     */
+    rpc GetMessagesToServer(
+        GetMessagesToServerRequest
+    )
+        returns (MessagesResponse);
+
+
+    /*
      * Server / futura interfaccia admin
      * -> singolo utente.
      */
@@ -84,6 +107,21 @@ service GeoRuggineService {
         SendBroadcastMessageRequest
     )
         returns (Ack);
+
+
+    /*
+     * Sottoscrizione ai messaggi in tempo reale.
+     *
+     * Il client autenticato mantiene aperto uno stream
+     * e riceve i nuovi messaggi a lui destinati:
+     *
+     * - messaggi diretti;
+     * - broadcast.
+     */
+    rpc SubscribeMessages(
+        SubscribeMessagesRequest
+    )
+        returns (stream MessageData);
 }
 
 
@@ -127,6 +165,31 @@ message StartTripResponse {
     bool success = 1;
     string message = 2;
     string trip_id = 3;
+}
+
+
+/*
+ * La richiesta non contiene parametri:
+ * l'utente viene identificato tramite il JWT
+ * presente nelle metadata gRPC.
+ */
+message GetActiveTripRequest {
+}
+
+
+/*
+ * Risultato della ricerca del trip attivo.
+ *
+ * active:
+ * - true  -> esiste un trip aperto;
+ * - false -> non esiste alcun trip aperto.
+ *
+ * trip_id è valorizzato solamente quando
+ * active è true.
+ */
+message GetActiveTripResponse {
+    bool active = 1;
+    string trip_id = 2;
 }
 
 
@@ -235,6 +298,25 @@ message SendMessageToServerRequest {
  * lo user_id viene ricavato dal JWT.
  */
 message GetMyMessagesRequest {
+}
+
+
+/*
+ * Richiesta per recuperare i messaggi inviati
+ * dagli utenti al server.
+ *
+ * Non richiede parametri perché l'autorizzazione
+ * viene verificata tramite il JWT.
+ */
+message GetMessagesToServerRequest {
+}
+
+
+/*
+ * Richiesta di sottoscrizione ai messaggi in tempo reale.
+ * L'identità dell'utente viene ricavata dal JWT.
+ */
+message SubscribeMessagesRequest {
 }
 
 

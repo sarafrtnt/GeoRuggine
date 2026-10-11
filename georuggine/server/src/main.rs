@@ -34,15 +34,30 @@ use server::{
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     /*
-     * Connessione PostgreSQL.
+     * Carica le variabili d'ambiente dal file .env,
+     * se presente.
+     *
+     * Le variabili già definite nell'ambiente
+     * di esecuzione hanno la precedenza.
      */
-    let database_url =
-        "postgresql://georuggine_user:georuggine_password@localhost:5432/georuggine_db";
+    dotenvy::dotenv().ok();
+
+
+    /*
+     * Connessione PostgreSQL.
+     *  Recupera l'URL di connessione a PostgreSQL
+     * dalle variabili d'ambiente caricate dal file .env.
+     *
+     * Se DATABASE_URL non è definita, il server
+     * termina con un errore esplicito.
+     */
+    let database_url = std::env::var("DATABASE_URL")
+    .expect("Variabile DATABASE_URL non configurata");
 
 
     let pool =
         PgPool::connect(
-            database_url
+            &database_url
         )
         .await?;
 
@@ -94,10 +109,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      * ------------------------------------------------
      */
 
+    /*
+    * Recupera il segreto JWT dalle variabili d'ambiente.
+    * Se non è configurato, il server non può avviarsi.
+    */
+    let jwt_secret = std::env::var("JWT_SECRET")
+    .expect("Variabile JWT_SECRET non configurata");
+
     let auth_service =
         Arc::new(
             AuthService::new(
-                user_repository
+                user_repository.clone(),
+                jwt_secret
             )
         );
 
@@ -133,7 +156,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let message_service =
         Arc::new(
             MessageService::new(
-                message_repository
+                message_repository,
+                user_repository
             )
         );
 
@@ -174,8 +198,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         async move {
 
             /*
-             * Controlliamo periodicamente
-             * lo stato degli utenti.
+             * Il watchdog controlla periodicamente
+             * se gli utenti hanno smesso di inviare
+             * aggiornamenti di posizione.
+             *
+             * Il controllo viene eseguito ogni 5 secondi,
+             * mentre il timeout effettivo è di 60 secondi.
              */
             let mut interval =
                 tokio::time::interval(
@@ -190,8 +218,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 
                 /*
-                 * Rileviamo eventuali
-                 * transizioni verso DISCONNECTED.
+                 * Le posizioni sono attese ogni 30 secondi.
+                 *
+                 * Utilizziamo un timeout di 60 secondi
+                 * per tollerare eventuali piccoli ritardi
+                 * di rete o scheduling senza dichiarare
+                 * erroneamente il client DISCONNECTED.
+                 *
+                 * Recuperiamo anche il trip_id mentre
+                 * manteniamo lo stesso lock sullo stato,
+                 * così transizione e trip associato
+                 * appartengono allo stesso snapshot runtime.
                  */
                 let transitions = {
 
@@ -201,21 +238,51 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .await;
 
 
-                    state
-                        .check_disconnected_users_with_transitions(
-                            Duration::from_secs(40)
+                    let detected_transitions =
+                        state
+                            .check_disconnected_users_with_transitions(
+                                Duration::from_secs(60)
+                            );
+
+
+                    detected_transitions
+                        .into_iter()
+                        .map(
+                            |(
+                                user_id,
+                                transition,
+                            )| {
+
+                                let trip_id =
+                                    state
+                                        .get_or_create_user(
+                                            user_id
+                                        )
+                                        .current_trip_id;
+
+
+                                (
+                                    user_id,
+                                    transition,
+                                    trip_id,
+                                )
+                            }
                         )
+                        .collect::<Vec<_>>()
                 };
 
 
                 /*
-                 * Salviamo nel DB solamente
-                 * le transizioni effettivamente
-                 * avvenute.
+                 * Il lock sullo stato runtime è già stato
+                 * rilasciato.
+                 *
+                 * Le operazioni PostgreSQL vengono quindi
+                 * eseguite senza bloccare le RPC del server.
                  */
                 for (
                     user_id,
                     transition,
+                    trip_id,
                 ) in transitions
                 {
                     println!(
@@ -227,31 +294,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 
                     /*
-                     * Recuperiamo l'eventuale
-                     * trip attivo.
-                     */
-                    let trip_id = {
-
-                        let mut state =
-                            state_for_watchdog
-                                .lock()
-                                .await;
-
-
-                        let user =
-                            state
-                                .get_or_create_user(
-                                    user_id
-                                );
-
-
-                        user.current_trip_id
-                    };
-
-
-                    /*
-                     * Se esiste un trip attivo,
-                     * salviamo il nuovo stato.
+                     * Salviamo nel database soltanto
+                     * le vere transizioni appartenenti
+                     * a un trip attivo.
                      */
                     if let Some(
                         trip_id
@@ -308,9 +353,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      * ------------------------------------------------
      */
 
-    let address =
-        "127.0.0.1:50051"
-            .parse()?;
+    /*
+    * Recupera l'indirizzo del server gRPC
+    * dalle variabili d'ambiente.
+    *
+    * Se SERVER_ADDRESS non è definita,
+    * viene utilizzato l'indirizzo locale predefinito.
+    */
+    let server_address = std::env::var("SERVER_ADDRESS")
+        .unwrap_or_else(|_| "127.0.0.1:50051".to_string());
+
+    // Converte la stringa in un indirizzo di rete valido.
+    let address: std::net::SocketAddr = server_address.parse()?;
 
 
     println!(

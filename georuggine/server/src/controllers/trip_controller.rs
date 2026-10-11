@@ -7,6 +7,8 @@ use tonic::{
 use proto::georuggine::{
     Ack,
     EndTripRequest,
+    GetActiveTripRequest,
+    GetActiveTripResponse,
     PositionUpdate,
     StartTripRequest,
     StartTripResponse,
@@ -422,6 +424,129 @@ impl GeoRuggineController {
                 }
             )
         )
+    }
+
+     /*
+     * GET ACTIVE TRIP
+     *
+     * Recupera l'eventuale trip ancora aperto
+     * dell'utente autenticato.
+     *
+     * Questa operazione non crea nuovi trip:
+     * serve al client per ricostruire il proprio
+     * stato dopo una riconnessione o un riavvio.
+     */
+    pub async fn handle_get_active_trip(
+        &self,
+        request: Request<GetActiveTripRequest>,
+    ) -> Result<Response<GetActiveTripResponse>, Status> {
+        let user_id =
+            self.get_user_id_from_request(
+                &request
+            )?;
+
+        /*
+         * Prima controlliamo lo stato runtime.
+         * Se il server conosce già il trip attivo,
+         * possiamo restituirlo senza interrogare il DB.
+         */
+        let runtime_trip_id = {
+            let mut state =
+                self.state
+                    .lock()
+                    .await;
+
+            let user =
+                state.get_or_create_user(
+                    user_id
+                );
+
+            user.current_trip_id
+        };
+
+        if let Some(trip_id) =
+            runtime_trip_id
+        {
+            return Ok(
+                Response::new(
+                    GetActiveTripResponse {
+                        active: true,
+                        trip_id:
+                            trip_id.to_string(),
+                    }
+                )
+            );
+        }
+
+        /*
+         * Se il runtime non contiene un trip,
+         * controlliamo PostgreSQL.
+         */
+        let active_trip =
+            self.trip_service
+                .get_active_trip(
+                    user_id
+                )
+                .await
+                .map_err(|error| {
+                    Status::internal(
+                        format!(
+                            "Errore nel recupero del trip attivo: {}",
+                            error
+                        )
+                    )
+                })?;
+
+        match active_trip {
+            Some(trip) => {
+                /*
+                 * Ricostruiamo anche lo stato runtime.
+                 * La posizione verrà aggiornata
+                 * dal prossimo SendPosition.
+                 */
+                {
+                    let mut state =
+                        self.state
+                            .lock()
+                            .await;
+
+                    let user =
+                        state.get_or_create_user(
+                            user_id
+                        );
+
+                    if user.current_trip_id
+                        .is_none()
+                    {
+                        user.reset_for_new_trip(
+                            trip.id
+                        );
+                    }
+                }
+
+                Ok(
+                    Response::new(
+                        GetActiveTripResponse {
+                            active: true,
+                            trip_id:
+                                trip.id.to_string(),
+                        }
+                    )
+                )
+            }
+
+            None => {
+                Ok(
+                    Response::new(
+                        GetActiveTripResponse {
+                            active: false,
+                            trip_id:
+                                String::new(),
+                        }
+                    )
+                )
+            }
+        }
     }
 
 

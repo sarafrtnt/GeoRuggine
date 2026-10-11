@@ -22,12 +22,18 @@ use proto::georuggine::{
     SendBroadcastMessageRequest,
     SendDirectMessageRequest,
     SendMessageToServerRequest,
+    SubscribeMessagesRequest,
+    GetMessagesToServerRequest,
     StartTripRequest,
     StartTripResponse,
     StatsRequest,
     StatsResponse,
     UserStatsRequest,
+    GetActiveTripRequest,
+    GetActiveTripResponse,
 };
+
+use super::message_controller::MessageStream;
 
 use crate::{
     domain::state::ServerState,
@@ -269,6 +275,16 @@ impl GeoRuggineService for GeoRuggineController {
         .await
     }
 
+    async fn get_active_trip(
+        &self,
+        request: Request<GetActiveTripRequest>,
+    ) -> Result<Response<GetActiveTripResponse>, Status> {
+        self.handle_get_active_trip(
+            request
+        )
+        .await
+    }
+
 
     async fn send_position(
         &self,
@@ -333,6 +349,33 @@ impl GeoRuggineService for GeoRuggineController {
             request
         )
         .await
+    }
+
+    /*
+    * Recupera lo storico dei messaggi
+    * inviati dagli utenti al server.
+    *
+    * Operazione riservata agli ADMIN.
+    */
+    async fn get_messages_to_server(
+        &self,
+        request: Request<GetMessagesToServerRequest>,
+    ) -> Result<Response<MessagesResponse>, Status> {
+        self.handle_get_messages_to_server(request).await
+    }
+
+
+    /* 
+     * type SubscribeMessagesStream = MessageStream; indica a Tonic quale tipo di stream restituisce questa RPC.
+     * subscribe_messages() collega la chiamata gRPC al metodo handle_subscribe_messages() in message_controller.rs
+     */
+    type SubscribeMessagesStream = MessageStream;
+
+    async fn subscribe_messages(
+        &self,
+        request: Request<SubscribeMessagesRequest>,
+    ) -> Result<Response<Self::SubscribeMessagesStream>, Status> {
+        self.handle_subscribe_messages(request).await
     }
 
 
