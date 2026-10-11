@@ -12,6 +12,13 @@ use crate::{
     state::AppState,
 };
 
+use base64::{
+    Engine as _,
+    engine::general_purpose::URL_SAFE_NO_PAD,
+};
+
+use serde_json::Value;
+
 
 #[derive(Debug, Serialize)]
 pub struct RegisterResult {
@@ -117,6 +124,51 @@ pub async fn register(
 }
 
 
+// Funzione di supporto
+// Estrae il ruolo dal payload del JWT ricevuto dal server
+fn get_role_from_token(
+    token: &str,
+) -> Result<String, String> {
+
+    // Un JWT ha tre parti separate da punti:
+    // header.payload.signature
+    let parts: Vec<&str> =
+        token.split('.').collect();
+
+    if parts.len() != 3 {
+        return Err("Formato JWT non valido".to_string());
+    }
+
+    // Decodifica del payload Base64URL
+    let payload = URL_SAFE_NO_PAD
+        .decode(parts[1])
+        .map_err(|_| {
+            "Impossibile decodificare il JWT".to_string()
+        })?;
+
+    // Conversione del payload JSON
+    let claims: Value =
+        serde_json::from_slice(&payload)
+            .map_err(|_| {
+                "Payload JWT non valido".to_string()
+            })?;
+
+    // Recupero del ruolo
+    let role = claims
+        .get("role")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            "Ruolo non presente nel JWT".to_string()
+        })?
+        .to_uppercase();
+
+    // Verifica del ruolo
+    match role.as_str() {
+        "DRIVER" | "ADMIN" => Ok(role),
+        _ => Err("Ruolo utente non riconosciuto".to_string()),
+    }
+}
+
 #[tauri::command]
 pub async fn login(
     username: String,
@@ -172,6 +224,8 @@ pub async fn login(
         );
     }
 
+    let role = get_role_from_token(&token)?;
+
 
     {
         let mut client_state =
@@ -181,6 +235,7 @@ pub async fn login(
         client_state.set_session(
             username.clone(),
             token.clone(),
+            role,
         );
     }
 
@@ -191,4 +246,32 @@ pub async fn login(
             username,
         }
     )
+}
+
+
+#[tauri::command]
+pub async fn logout(
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+
+    // Interrompe il tracking locale, se presente
+    // Il viaggio rimane aperto sul server
+    {
+        let mut tracking_task =
+            state.tracking_task.lock().await;
+
+        if let Some(task) = tracking_task.take() {
+            task.abort();
+        }
+    }
+
+    // Cancella JWT, username, ruolo e viaggio locale.
+    {
+        let mut client_state =
+            state.client.lock().await;
+
+        client_state.clear_session();
+    }
+
+    Ok(())
 }

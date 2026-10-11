@@ -3,10 +3,14 @@ mod network;
 mod randomwalker;
 mod state;
 
-use commands::state::get_client_state;
+use commands::state::{
+    get_client_state,
+    get_session,
+};
 
 use commands::auth::{
     login,
+    logout,
     register,
 };
 
@@ -19,6 +23,11 @@ use commands::trip::{
 use state::{
     AppState,
     Coordinate,
+};
+
+use commands::stats::{
+    get_my_stats,
+    get_user_stats,
 };
 
 
@@ -47,10 +56,14 @@ pub fn run() {
             tauri::generate_handler![
                 register,
                 login,
+                logout,
                 start_trip,
                 recover_trip,
                 end_trip,
                 get_client_state,
+                get_session,
+                get_my_stats,
+                get_user_stats,
             ]
         )
 

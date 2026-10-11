@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getRoleFromToken, loginUser } from "../api/authApi";
+import { loginUser } from "../api/authApi";
 import "../styles/auth.css";
-
-// TODO: Integrare la gestione condivisa della sessione
-// per permettere ad App.jsx e alle altre pagine di conoscere
-// lo stato di autenticazione e il ruolo dell'utente.
+import { useAuth } from "../context/AuthContext";
 
 function Login() {
   const navigate = useNavigate();
+
+  const { refreshSession } = useAuth();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -22,35 +21,26 @@ function Login() {
     setLoading(true);
 
     try {
-      const result = await loginUser(
-        username.trim(),
-        password
-      );
+      
+      await loginUser(username, password);
+      
+      // Recupera la sessione aggiornata dal backend Rust
+      const currentSession = await refreshSession();
 
-      const role = getRoleFromToken(result.token);
-
-      if (!role) {
+      if (!currentSession?.authenticated) {
         throw new Error(
-          "Impossibile determinare il ruolo dell'utente."
+          "Impossibile recuperare la sessione dopo il login."
         );
       }
 
-      // Il JWT viene mantenuto nello stato Rust del client.
-      // Questi dati servono solo alla UI React.
-      sessionStorage.setItem("username", result.username);
-      sessionStorage.setItem("role", role);
-
-      if (role.toUpperCase() === "ADMIN") {
+      // Reindirizza in base al ruolo
+      if (currentSession.role === "ADMIN") {
         navigate("/admin");
-        return;
-      }
-
-      if (role.toUpperCase() === "DRIVER") {
+      } else if (currentSession.role === "DRIVER") {
         navigate("/driver");
-        return;
+      } else {
+        throw new Error("Ruolo utente non riconosciuto.");
       }
-
-      throw new Error("Ruolo utente non riconosciuto.");
     } catch (err) {
       setError(
         typeof err === "string"

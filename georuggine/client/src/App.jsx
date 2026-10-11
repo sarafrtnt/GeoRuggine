@@ -4,6 +4,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import DriverDashboard from "./pages/DriverDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
   return (
@@ -12,9 +13,23 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
-      {/* TODO -> successivamente aggiungere protezione in base a sessione e ruolo */}
-      <Route path="/driver" element={<DriverDashboard />} />
-      <Route path="/admin" element={<AdminDashboard />} />
+      <Route
+        path="/driver"
+        element={
+          <ProtectedRoute allowedRole="DRIVER">
+            <DriverDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRole="ADMIN">
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Si può optare per una pagina NotFound */}
       <Route path="*" element={<Navigate to="/login" replace />} />

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
 
+
 import {
   startTrip,
   endTrip,
@@ -13,24 +14,21 @@ import {
 
 
 function DriverDashboard() {
-  const [tripId, setTripId] =
-    useState(null);
 
-  const [status, setStatus] =
-    useState("DISCONNECTED");
+  const [tripId, setTripId] = useState(null);
 
-  const [position, setPosition] =
-    useState(null);
+  const [status, setStatus] = useState("DISCONNECTED");
 
-  const [loading, setLoading] =
-    useState(false);
+  const [position, setPosition] = useState(null);
 
-  const [error, setError] =
-    useState("");
+  const [loading, setLoading] = useState(false);
+
+  const [error, setError] = useState("");
+
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
 
 
-  const tripActive =
-    tripId !== null;
+  const tripActive = tripId !== null;
 
 
   /*
@@ -94,6 +92,7 @@ function DriverDashboard() {
             setPosition(
               update.position
             );
+            setStatsRefreshKey((previous) => previous + 1);
           }
         );
 
@@ -297,8 +296,7 @@ function DriverDashboard() {
 
       if (!result.success) {
         setError(
-          result.message
-          || "Impossibile terminare il viaggio."
+          result.message || "Impossibile terminare il viaggio."
         );
 
         return;
@@ -310,12 +308,11 @@ function DriverDashboard() {
        * anche lo stato mostrato nella dashboard.
        */
       setTripId(null);
-
-      setStatus(
-        "DISCONNECTED"
-      );
-
+      setStatus( "DISCONNECTED" );
       setPosition(null);
+
+      // Recupera le statistiche definitive dopo EndTrip.
+      setStatsRefreshKey((previous) => previous + 1);
 
     } catch (err) {
       setError(
@@ -432,18 +429,8 @@ function DriverDashboard() {
         </div>
 
       </section>
-
-
-      {/*
-       * TODO: Integrare StatsPanel con le statistiche reali.
-       * Il componente gestirà GetMyStats tramite Tauri.
-       * Non sarà necessario calcolare le statistiche qui.
-       *
-       * Questo TODO rimane perché appartiene
-       * all'integrazione delle statistiche e non
-       * è stato ancora completato.
-       */}
-      <StatsPanel />
+      
+      <StatsPanel refreshKey={statsRefreshKey} />
 
     </DashboardLayout>
   );
