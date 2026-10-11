@@ -5,7 +5,7 @@ import {
   useState,
 } from "react";
 
-import { getSession } from "../api/authApi";
+import { getSession, logoutUser } from "../api/authApi";
 
 const AuthContext = createContext(null);
 
@@ -33,6 +33,13 @@ export function AuthProvider({ children }) {
     }
   }
 
+  async function logout() {
+    
+    await logoutUser();
+    await refreshSession();
+
+  }
+
   // Controlla la sessione all'avvio dell'applicazione
   useEffect(() => {
     refreshSession();
@@ -44,6 +51,7 @@ export function AuthProvider({ children }) {
         session,
         loading,
         refreshSession,
+        logout,
       }}
     >
       {children}

@@ -10,6 +10,7 @@ use commands::state::{
 
 use commands::auth::{
     login,
+    logout,
     register,
 };
 
@@ -55,6 +56,7 @@ pub fn run() {
             tauri::generate_handler![
                 register,
                 login,
+                logout,
                 start_trip,
                 recover_trip,
                 end_trip,

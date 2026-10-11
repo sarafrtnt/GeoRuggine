@@ -247,3 +247,31 @@ pub async fn login(
         }
     )
 }
+
+
+#[tauri::command]
+pub async fn logout(
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+
+    // Interrompe il tracking locale, se presente
+    // Il viaggio rimane aperto sul server
+    {
+        let mut tracking_task =
+            state.tracking_task.lock().await;
+
+        if let Some(task) = tracking_task.take() {
+            task.abort();
+        }
+    }
+
+    // Cancella JWT, username, ruolo e viaggio locale.
+    {
+        let mut client_state =
+            state.client.lock().await;
+
+        client_state.clear_session();
+    }
+
+    Ok(())
+}

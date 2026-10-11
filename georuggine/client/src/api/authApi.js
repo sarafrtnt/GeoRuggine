@@ -47,3 +47,13 @@ export function getRoleFromToken(token) {
 export async function getSession() {
   return await invoke("get_session");
 }
+
+
+/*
+ * Esegue il logout tramite il backend Tauri.
+ * Interrompe il tracking locale e cancella la sessione Rust.
+ * Non termina l'eventuale viaggio sul server.
+ */
+export async function logoutUser() {
+  return await invoke("logout");
+}
