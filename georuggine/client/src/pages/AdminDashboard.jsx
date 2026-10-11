@@ -3,6 +3,11 @@ import { useState } from "react";
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
 
+// Verifica validità UUID
+function isValidUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
 function AdminDashboard() {
   const [userIdInput, setUserIdInput] = useState("");
   const [selectedUserId, setSelectedUserId] = useState(null);
@@ -19,11 +24,12 @@ function AdminDashboard() {
       return;
     }
 
-    // TODO: Verificare il formato UUID.
-    // TODO: Verificare che GetUserStats accetti l'identificativo
-    // dell'utente e che la sessione abbia il ruolo ADMIN.
-    //
-    // Il server rimane responsabile dell'autorizzazione.
+    if (!isValidUuid(userId)) {
+      setError("Inserisci un UUID valido.");
+      return;
+    }
+    // Nota: il server rimane responsabile dell'autorizzazione
+    
     setSelectedUserId(userId);
   }
 
@@ -76,21 +82,12 @@ function AdminDashboard() {
             Utente selezionato: {selectedUserId}
           </p>
 
-          {/* TODO: Passare selectedUserId a StatsPanel quando
-              implementeremo GetUserStats tramite Tauri.
-
-              Esempio futuro:
-              <StatsPanel userId={selectedUserId} />
-
-              Attualmente StatsPanel mostra ancora mock personali,
-              NON le statistiche dell'utente selezionato.
-          */}
-          <StatsPanel />
+          <StatsPanel userId={selectedUserId}/>
         </>
       )}
 
       {/* TODO: Integrare successivamente eventuali funzionalità
-          di messaggistica amministratore sviluppate da Asia. */}
+          di messaggistica amministratore */}
     </DashboardLayout>
   );
 }

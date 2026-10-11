@@ -62,6 +62,43 @@
   font-weight: 700;
 }
 
+/* TRAIETTORIA */
+/* Stile generale della tabella. */
+.trajectory-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+
+/* Intestazioni delle colonne. */
+.trajectory-table th {
+  padding: 12px;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-weight: 600;
+  border-bottom: 2px solid var(--color-border);
+}
+
+/* Celle contenenti i punti della traiettoria. */
+.trajectory-table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+/* Evita che UUID e coordinate vadano a capo. */
+.trajectory-table th,
+.trajectory-table td {
+  white-space: nowrap;
+}
+
+/* Evidenzia la riga al passaggio del mouse. */
+.trajectory-table tbody tr:hover {
+  background-color: var(--color-background);
+}
+
+
 /* Adattamento a finestre più piccole */
 @media (max-width: 700px) {
   .stats-header {

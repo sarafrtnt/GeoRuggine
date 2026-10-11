@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getMyStats, getUserStats } from "../api/statsApi";
+import TrajectoryPanel from "./TrajectoryPanel";
 import "../styles/stats.css";
 
 
@@ -12,7 +13,7 @@ function formatDuration(seconds) {
 
 // - Senza userId: statistiche personali (GetMyStats). [DRIVER]
 // - Con userId (UUID): statistiche dell'utente selezionato (GetUserStats). [ADMIN]
-function StatsPanel() {
+function StatsPanel({ userId = null }) {
   const [period, setPeriod] = useState("DAY");
 
   const [stats, setStats] = useState(null);
@@ -118,14 +119,7 @@ function StatsPanel() {
             </article>
           </div>
 
-          {stats.trajectory.length === 0 && (
-            <p>Nessuna posizione registrata nel periodo selezionato.</p>
-          )}
-
-          {/* TODO: Visualizzare i punti contenuti in
-              stats.trajectory tramite un componente dedicato.
-              La risposta include trip_id, latitude,
-              longitude e timestamp. */}
+          <TrajectoryPanel trajectory={stats.trajectory} />
         </>
       )}
     </section>
