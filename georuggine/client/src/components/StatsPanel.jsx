@@ -13,10 +13,17 @@ function formatDuration(seconds) {
 
 // - Senza userId: statistiche personali (GetMyStats). [DRIVER]
 // - Con userId (UUID): statistiche dell'utente selezionato (GetUserStats). [ADMIN]
-function StatsPanel({ userId = null }) {
+function StatsPanel({ userId = null, refreshKey = 0 }) {
   const [period, setPeriod] = useState("DAY");
 
-  const [stats, setStats] = useState(null);
+  const [statsData, setStatsData] = useState(null);
+
+  const selectionKey = `${userId ?? "me"}:${period}`;
+
+  const stats =
+    statsData?.selectionKey === selectionKey
+      ? statsData.result
+      : null;
 
   // stati per gestire la richiesta asincrona:
   const [loading, setLoading] = useState(false);
@@ -28,7 +35,6 @@ function StatsPanel({ userId = null }) {
     async function loadStats() {
       setLoading(true);
       setError("");
-      setStats(null);
 
       try {
         const result = userId
@@ -43,7 +49,10 @@ function StatsPanel({ userId = null }) {
           );
         }
 
-        setStats(result);
+        setStatsData({
+          selectionKey,
+          result,
+        });
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -64,7 +73,7 @@ function StatsPanel({ userId = null }) {
     return () => {
       cancelled = true;
     };
-  }, [period, userId]);
+  }, [selectionKey, refreshKey]);
 
 
   return (
@@ -85,7 +94,7 @@ function StatsPanel({ userId = null }) {
         </select>
       </div>
 
-      {loading && (
+      {loading && !stats && (
         <p role="status">Caricamento statistiche...</p>
       )}
 
@@ -95,7 +104,7 @@ function StatsPanel({ userId = null }) {
         </p>
       )}
 
-      {!loading && !error && stats && (
+      {!error && stats && (
         <>
           <div className="stats-grid">
             <article className="stats-card">

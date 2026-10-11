@@ -19,24 +19,20 @@ function DriverDashboard() {
   // PER TEST END_TO_END
   //const navigate = useNavigate();
 
-  const [tripId, setTripId] =
-    useState(null);
+  const [tripId, setTripId] = useState(null);
 
-  const [status, setStatus] =
-    useState("DISCONNECTED");
+  const [status, setStatus] = useState("DISCONNECTED");
 
-  const [position, setPosition] =
-    useState(null);
+  const [position, setPosition] = useState(null);
 
-  const [loading, setLoading] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
+
+  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
 
 
-  const tripActive =
-    tripId !== null;
+  const tripActive = tripId !== null;
 
 
   /*
@@ -100,6 +96,7 @@ function DriverDashboard() {
             setPosition(
               update.position
             );
+            setStatsRefreshKey((previous) => previous + 1);
           }
         );
 
@@ -303,8 +300,7 @@ function DriverDashboard() {
 
       if (!result.success) {
         setError(
-          result.message
-          || "Impossibile terminare il viaggio."
+          result.message || "Impossibile terminare il viaggio."
         );
 
         return;
@@ -316,12 +312,11 @@ function DriverDashboard() {
        * anche lo stato mostrato nella dashboard.
        */
       setTripId(null);
-
-      setStatus(
-        "DISCONNECTED"
-      );
-
+      setStatus( "DISCONNECTED" );
       setPosition(null);
+
+      // Recupera le statistiche definitive dopo EndTrip.
+      setStatsRefreshKey((previous) => previous + 1);
 
     } catch (err) {
       setError(
@@ -439,7 +434,7 @@ function DriverDashboard() {
 
       </section>
       
-      <StatsPanel />
+      <StatsPanel refreshKey={statsRefreshKey} />
 
       {/* Pulsante temporaneo per testare ProtectedRoute --> PER TEST */}
       {/*<button
