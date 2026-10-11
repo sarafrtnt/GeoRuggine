@@ -39,3 +39,11 @@ export function getRoleFromToken(token) {
     return null;
   }
 }
+
+
+/*
+ * Recupera le informazioni della sessione corrente
+ */
+export async function getSession() {
+  return await invoke("get_session");
+}

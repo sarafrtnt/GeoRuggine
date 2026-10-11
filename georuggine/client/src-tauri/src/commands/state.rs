@@ -40,3 +40,28 @@ pub async fn get_client_state(
                 .current_position,
     })
 }
+
+/*
+ * Restituisce al frontend le informazioni
+ * sulla sessione corrente, senza esporre il JWT
+ */
+#[derive(Debug, Serialize)]
+pub struct SessionResult {
+    pub authenticated: bool,
+    pub username: Option<String>,
+    pub role: Option<String>,
+}
+
+#[tauri::command]
+pub async fn get_session(
+    state: State<'_, AppState>,
+) -> Result<SessionResult, String> {
+
+    let client_state = state.client.lock().await;
+
+    Ok(SessionResult {
+        authenticated: client_state.is_authenticated(),
+        username: client_state.username.clone(),
+        role: client_state.role.clone(),
+    })
+}

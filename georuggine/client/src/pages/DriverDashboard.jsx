@@ -432,17 +432,7 @@ function DriverDashboard() {
         </div>
 
       </section>
-
-
-      {/*
-       * TODO: Integrare StatsPanel con le statistiche reali.
-       * Il componente gestirà GetMyStats tramite Tauri.
-       * Non sarà necessario calcolare le statistiche qui.
-       *
-       * Questo TODO rimane perché appartiene
-       * all'integrazione delle statistiche e non
-       * è stato ancora completato.
-       */}
+      
       <StatsPanel />
 
     </DashboardLayout>

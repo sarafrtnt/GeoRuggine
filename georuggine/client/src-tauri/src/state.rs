@@ -71,10 +71,11 @@ impl ClientState {
         &mut self,
         username: String,
         token: String,
+        role: String,
     ) {
         self.username = Some(username);
         self.token = Some(token);
-        self.role = None;
+        self.role = Some(role);
     }
 
 
