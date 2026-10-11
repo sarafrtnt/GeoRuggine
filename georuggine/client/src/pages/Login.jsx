@@ -21,8 +21,9 @@ function Login() {
     setLoading(true);
 
     try {
+      
       await loginUser(username, password);
-
+      
       // Recupera la sessione aggiornata dal backend Rust
       const currentSession = await refreshSession();
 
