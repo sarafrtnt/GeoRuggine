@@ -86,8 +86,6 @@ function AdminDashboard() {
         </>
       )}
 
-      {/* TODO: Integrare successivamente eventuali funzionalità
-          di messaggistica amministratore */}
     </DashboardLayout>
   );
 }

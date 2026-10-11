@@ -13,9 +13,6 @@ function Register() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
-  // TODO: Verificare eventuali vincoli aggiuntivi richiesti
-  // dal server per username e password.
-
   async function handleSubmit(event) {
     event.preventDefault();
 

@@ -42,7 +42,12 @@ export function AuthProvider({ children }) {
 
   // Controlla la sessione all'avvio dell'applicazione
   useEffect(() => {
-    refreshSession();
+    refreshSession().catch((error) => {
+      console.error(
+        "Impossibile inizializzare la sessione:",
+        error
+      );
+    });
   }, []);
 
   return (

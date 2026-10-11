@@ -4,8 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
 
-// PER TEST END_TO_END
-//import { useNavigate } from "react-router-dom";
 
 import {
   startTrip,
@@ -16,8 +14,6 @@ import {
 
 
 function DriverDashboard() {
-  // PER TEST END_TO_END
-  //const navigate = useNavigate();
 
   const [tripId, setTripId] = useState(null);
 
@@ -435,14 +431,6 @@ function DriverDashboard() {
       </section>
       
       <StatsPanel refreshKey={statsRefreshKey} />
-
-      {/* Pulsante temporaneo per testare ProtectedRoute --> PER TEST */}
-      {/*<button
-        type="button"
-        onClick={() => navigate("/admin")}
-      >
-        Test accesso ADMIN
-      </button>*/}
 
     </DashboardLayout>
   );

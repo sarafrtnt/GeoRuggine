@@ -27,14 +27,19 @@ function StatsPanel({ userId = null, refreshKey = 0 }) {
 
   // stati per gestire la richiesta asincrona:
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [errorData, setErrorData] = useState(null);
+
+  const error =
+    errorData?.selectionKey === selectionKey
+      ? errorData.message
+      : null;
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadStats() {
       setLoading(true);
-      setError("");
+      setErrorData(null);
 
       try {
         const result = userId
@@ -55,11 +60,13 @@ function StatsPanel({ userId = null, refreshKey = 0 }) {
         });
       } catch (err) {
         if (!cancelled) {
-          setError(
-            typeof err === "string"
-              ? err
-              : err?.message || "Errore durante il recupero delle statistiche."
-          );
+          setErrorData({
+            selectionKey,
+            message:
+              typeof err === "string"
+                ? err
+                : err?.message || "Errore durante il recupero delle statistiche.",
+          });
         }
       } finally {
         if (!cancelled) {
