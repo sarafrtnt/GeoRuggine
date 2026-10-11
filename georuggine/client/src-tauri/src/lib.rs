@@ -21,6 +21,11 @@ use state::{
     Coordinate,
 };
 
+use commands::stats::{
+    get_my_stats,
+    get_user_stats,
+};
+
 
 #[cfg_attr(
     mobile,
@@ -51,6 +56,8 @@ pub fn run() {
                 recover_trip,
                 end_trip,
                 get_client_state,
+                get_my_stats,
+                get_user_stats,
             ]
         )
 
