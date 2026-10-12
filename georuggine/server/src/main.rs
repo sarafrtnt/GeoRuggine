@@ -13,6 +13,7 @@ use proto::georuggine::
 use server::{
     controllers::georuggine_controller::GeoRuggineController,
     domain::state::ServerState,
+    monitoring::cpu_logger::monitor_cpu_time,
     repositories::{
         message_repository::MessageRepository,
         position_repository::PositionRepository,
@@ -42,6 +43,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      */
     dotenvy::dotenv().ok();
 
+    /*
+    * MONITORAGGIO TEMPO CPU
+    *
+    * Avvia un task Tokio indipendente che registra
+    * il tempo CPU utilizzato dal server ogni 120 secondi.
+    */
+    tokio::spawn(async {
+        monitor_cpu_time().await;
+    });
 
     /*
      * Connessione PostgreSQL.
