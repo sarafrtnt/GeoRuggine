@@ -5,6 +5,8 @@ use tokio::{
     task::JoinHandle,
 };
 
+use uuid::Uuid;
+
 use crate::network::client::NetworkClient;
 
 
@@ -127,13 +129,6 @@ impl ClientState {
     }
 
 
-    pub fn has_active_trip(
-        &self,
-    ) -> bool {
-        self.current_trip_id.is_some()
-    }
-
-
     pub fn is_authenticated(
         &self,
     ) -> bool {
@@ -146,10 +141,13 @@ impl ClientState {
 //
 // Contiene:
 // - lo stato della sessione/client;
-// - la connessione gRPC verso il server.
+// - la connessione gRPC verso il server;
+// - l'identificativo univoco di questa istanza client;
+// - l'eventuale task di tracking attivo.
 //
-// La connessione è Option perché l'app può essere
-// aperta anche quando il server non è ancora disponibile.
+// Il client_instance_id viene generato una sola volta
+// all'avvio del processo Tauri e rimane invariato
+// per tutta la durata dell'istanza.
 pub struct AppState {
     pub client:
         Arc<Mutex<ClientState>>,
@@ -159,7 +157,11 @@ pub struct AppState {
 
     pub tracking_task:
         Arc<Mutex<Option<JoinHandle<()>>>>,
+
+    pub client_instance_id:
+        String,
 }
+
 
 impl AppState {
     pub fn new(
@@ -184,6 +186,10 @@ impl AppState {
                 Arc::new(
                     Mutex::new(None)
                 ),
+
+            client_instance_id:
+                Uuid::new_v4()
+                    .to_string(),
         }
     }
 }

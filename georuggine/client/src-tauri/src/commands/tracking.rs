@@ -115,6 +115,7 @@ pub fn spawn_tracking_task(
         NetworkClient,
     token: String,
     trip_id: String,
+    client_instance_id: String,
     start_position: Coordinate,
 ) -> JoinHandle<()> {
     tokio::spawn(
@@ -205,6 +206,9 @@ pub fn spawn_tracking_task(
 
                                     longitude:
                                         position.longitude,
+
+                                    client_instance_id:
+                                        client_instance_id.clone(),
                                 }
                             )
                         )
@@ -215,19 +219,154 @@ pub fn spawn_tracking_task(
                         let ack =
                             response.into_inner();
 
-                        /*
-                         * Se il server rifiuta la posizione
-                         * perché, dopo un riavvio, non conosce
-                         * più il trip nello stato runtime,
-                         * proviamo a recuperarlo da PostgreSQL
-                         * tramite GetActiveTrip.
-                         */
                         if !ack.success {
+                            /*
+                             * Se un'altra istanza possiede
+                             * già il tracking, questa istanza
+                             * non deve terminare.
+                             *
+                             * Riprova periodicamente così,
+                             * dopo il timeout del watchdog,
+                             * potrà acquisire la ownership.
+                             */
+                            if ack.message.contains(
+                                "Tracking già gestito da un'altra istanza client"
+                            ) {
+                                log::info!(
+                                    "Tracking del trip {} già gestito da un'altra istanza",
+                                    trip_id
+                                );
+
+                                /*
+                                 * L'istanza rimane in standby:
+                                 * non può produrre coordinate,
+                                 * ma recupera dal server lo stato
+                                 * e l'ultima posizione autorevoli.
+                                 */
+                                let synchronization =
+                                    grpc_client
+                                        .get_active_trip(
+                                            Request::new(
+                                                GetActiveTripRequest {
+                                                    client_instance_id:
+                                                        client_instance_id.clone(),
+                                                }
+                                            )
+                                        )
+                                        .await;
+
+                                match synchronization {
+                                    Ok(response) => {
+                                        let synchronized =
+                                            response.into_inner();
+
+                                        if synchronized.active
+                                            && synchronized.trip_id
+                                                == trip_id
+                                        {
+                                            let synchronized_status =
+                                                if synchronized.status
+                                                    .is_empty()
+                                                {
+                                                    "DISCONNECTED"
+                                                        .to_string()
+                                                } else {
+                                                    synchronized.status
+                                                };
+
+                                            let synchronized_position =
+                                                if synchronized.has_position
+                                                {
+                                                    Coordinate::new(
+                                                        synchronized.latitude,
+                                                        synchronized.longitude,
+                                                    )
+                                                } else {
+                                                    let state =
+                                                        client_state
+                                                            .lock()
+                                                            .await;
+
+                                                    state.current_position
+                                                };
+
+                                            {
+                                                let mut state =
+                                                    client_state
+                                                        .lock()
+                                                        .await;
+
+                                                if synchronized.has_position
+                                                {
+                                                    state.update_position(
+                                                        synchronized_position
+                                                    );
+                                                }
+
+                                                state.update_status(
+                                                    synchronized_status.clone()
+                                                );
+                                            }
+
+                                            let update =
+                                                TrackingUpdate {
+                                                    trip_id:
+                                                        trip_id.clone(),
+
+                                                    status:
+                                                        synchronized_status,
+
+                                                    position:
+                                                        synchronized_position,
+                                                };
+
+                                            if let Err(error) =
+                                                app.emit(
+                                                    "tracking-update",
+                                                    update,
+                                                )
+                                            {
+                                                log::error!(
+                                                    "Errore emissione evento di sincronizzazione tracking: {}",
+                                                    error
+                                                );
+                                            }
+                                        }
+                                    }
+
+                                    Err(error) => {
+                                        log::error!(
+                                            "Errore durante la sincronizzazione del tracking in standby: {}",
+                                            error
+                                        );
+                                    }
+                                }
+
+                                pending_position =
+                                    Some(position);
+
+                                tokio::time::sleep(
+                                    Duration::from_secs(
+                                        RETRY_INTERVAL_SECS
+                                    )
+                                )
+                                .await;
+
+                                continue;
+                            }
+
                             log::error!(
                                 "Posizione rifiutata dal server: {}",
                                 ack.message
                             );
 
+                            /*
+                             * Se il server rifiuta la posizione
+                             * perché, dopo un riavvio, non conosce
+                             * più il trip nello stato runtime,
+                             * proviamo a recuperarlo da PostgreSQL
+                             * tramite GetActiveTrip.
+                             */
                             if ack.message.contains(
                                 "L'utente non ha un trip attivo"
                             ) {
@@ -240,7 +379,10 @@ pub fn spawn_tracking_task(
                                     grpc_client
                                         .get_active_trip(
                                             Request::new(
-                                                GetActiveTripRequest {}
+                                                GetActiveTripRequest {
+                                                    client_instance_id:
+                                                        client_instance_id.clone(),
+                                                }
                                             )
                                         )
                                         .await;
@@ -328,8 +470,8 @@ pub fn spawn_tracking_task(
                             /*
                              * Se il server rifiuta la posizione
                              * per un motivo diverso dalla perdita
-                             * dello stato runtime, interrompiamo
-                             * il tracking.
+                             * dello stato runtime o dall'ownership,
+                             * interrompiamo il tracking.
                              */
                             break;
                         }

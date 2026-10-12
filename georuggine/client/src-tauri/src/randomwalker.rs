@@ -198,14 +198,6 @@ impl RandomWalker {
 
         self.current_position
     }
-
-
-    pub fn current_position(
-        &self,
-    ) -> Coordinate {
-
-        self.current_position
-    }
 }
 
 
@@ -251,7 +243,7 @@ mod tests {
 
 
         assert_eq!(
-            walker.current_position(),
+            walker.current_position,
             start
         );
     }
@@ -360,7 +352,7 @@ mod tests {
         for _ in 0..100 {
 
             let before =
-                walker.current_position();
+                walker.current_position;
 
 
             let after =

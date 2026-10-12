@@ -154,6 +154,10 @@ pub async fn start_trip(
         }
 
 
+        let client_instance_id =
+            state.client_instance_id.clone();
+
+
         let task =
             spawn_tracking_task(
                 app.clone(),
@@ -161,6 +165,7 @@ pub async fn start_trip(
                 network.clone(),
                 token.clone(),
                 response.trip_id.clone(),
+                client_instance_id,
                 start_position,
             );
 
@@ -241,11 +246,18 @@ pub async fn recover_trip(
             )?;
 
 
+    let client_instance_id =
+        state.client_instance_id.clone();
+
+
     let response =
         client
             .get_active_trip(
                 Request::new(
-                    GetActiveTripRequest {}
+                    GetActiveTripRequest {
+                        client_instance_id:
+                            client_instance_id.clone(),
+                    }
                 )
             )
             .await
@@ -305,8 +317,14 @@ pub async fn recover_trip(
 
     /*
      * Il server ha trovato un trip ancora aperto.
-     * Ripristiniamo il riferimento anche
-     * nel ClientState locale.
+     *
+     * Ripristiniamo nel ClientState locale:
+     * - trip_id;
+     * - stato autorevole corrente;
+     * - ultima posizione confermata, se disponibile.
+     *
+     * Questo mantiene coerente anche un'istanza
+     * che recupera un trip già tracciato altrove.
      */
     {
         let mut client_state =
@@ -315,15 +333,29 @@ pub async fn recover_trip(
         client_state.start_trip(
             response.trip_id.clone()
         );
+
+        if !response.status.is_empty() {
+            client_state.update_status(
+                response.status.clone()
+            );
+        }
+
+        if response.has_position {
+            client_state.update_position(
+                crate::state::Coordinate::new(
+                    response.latitude,
+                    response.longitude,
+                )
+            );
+        }
     }
 
 
     /*
      * Riprendiamo il tracking automatico.
      *
-     * Usiamo la posizione corrente mantenuta
-     * dal ClientState come punto di partenza
-     * del RandomWalker.
+     * Il RandomWalker parte dall'ultima posizione
+     * confermata dal server quando disponibile.
      */
     let start_position = {
         let client_state =
@@ -358,6 +390,7 @@ pub async fn recover_trip(
             network.clone(),
             token.clone(),
             response.trip_id.clone(),
+            client_instance_id,
             start_position,
         );
 

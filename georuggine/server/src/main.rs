@@ -110,9 +110,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      */
 
     /*
-    * Recupera il segreto JWT dalle variabili d'ambiente.
-    * Se non è configurato, il server non può avviarsi.
-    */
+     * Recupera il segreto JWT dalle variabili d'ambiente.
+     * Se non è configurato, il server non può avviarsi.
+     */
     let jwt_secret = std::env::var("JWT_SECRET")
     .expect("Variabile JWT_SECRET non configurata");
 
@@ -354,12 +354,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      */
 
     /*
-    * Recupera l'indirizzo del server gRPC
-    * dalle variabili d'ambiente.
-    *
-    * Se SERVER_ADDRESS non è definita,
-    * viene utilizzato l'indirizzo locale predefinito.
-    */
+     * Recupera l'indirizzo del server gRPC
+     * dalle variabili d'ambiente.
+     *
+     * Se SERVER_ADDRESS non è definita,
+     * viene utilizzato l'indirizzo locale predefinito.
+     */
     let server_address = std::env::var("SERVER_ADDRESS")
         .unwrap_or_else(|_| "127.0.0.1:50051".to_string());
 
