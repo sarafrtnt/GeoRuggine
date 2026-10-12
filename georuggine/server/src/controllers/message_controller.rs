@@ -144,18 +144,18 @@ impl GeoRuggineController {
                         }
                     }
                     Err(tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(n)) => {
-                    eprintln!(
-                        "Ricevitore broadcast in ritardo: {} messaggi persi",
-                        n
-                    );
-
-                    Some(Err(Status::data_loss(
-                        format!(
-                            "Persi {} messaggi in tempo reale. Recuperare lo storico.",
+                        eprintln!(
+                            "Ricevitore broadcast in ritardo: {} messaggi persi",
                             n
-                        )
-                    )))
-                }
+                        );
+
+                        Some(Err(Status::data_loss(
+                            format!(
+                                "Persi {} messaggi in tempo reale. Recuperare lo storico.",
+                                n
+                            )
+                        )))
+                    }
                 }
             });
 
