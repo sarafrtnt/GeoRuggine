@@ -30,6 +30,7 @@ use commands::stats::{
     get_user_stats,
 };
 
+use commands::message::get_message_history;
 
 #[cfg_attr(
     mobile,
@@ -64,6 +65,7 @@ pub fn run() {
                 get_session,
                 get_my_stats,
                 get_user_stats,
+                get_message_history,
             ]
         )
 

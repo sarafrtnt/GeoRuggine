@@ -4,10 +4,11 @@ use proto::georuggine::{
 };
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 use tonic::Request;
 
 use crate::{
+    commands::message::spawn_message_task,
     network::client::NetworkClient,
     state::AppState,
 };
@@ -173,6 +174,7 @@ fn get_role_from_token(
 pub async fn login(
     username: String,
     password: String,
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<LoginResult, String> {
 
@@ -235,10 +237,28 @@ pub async fn login(
         client_state.set_session(
             username.clone(),
             token.clone(),
-            role,
+            role.clone(),
         );
     }
 
+    // Interrompe l'eventuale task di messaggistica precedente
+    // e avvia la ricezione per l'utente appena autenticato.
+    {
+        let mut message_task = state.message_task.lock().await;
+
+        if let Some(task) = message_task.take() {
+            task.abort();
+        }
+
+        let task = spawn_message_task(
+            app.clone(),
+            network.clone(),
+            token.clone(),
+            role.clone(),
+        );
+
+        *message_task = Some(task);
+    }
 
     Ok(
         LoginResult {
@@ -261,6 +281,16 @@ pub async fn logout(
             state.tracking_task.lock().await;
 
         if let Some(task) = tracking_task.take() {
+            task.abort();
+        }
+    }
+
+    // Interrompe la ricezione dei messaggi al logout.
+    {
+        let mut message_task =
+            state.message_task.lock().await;
+
+        if let Some(task) = message_task.take() {
             task.abort();
         }
     }
