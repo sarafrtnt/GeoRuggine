@@ -1294,6 +1294,7 @@ dependencies = [
  "tauri-plugin-log",
  "tokio",
  "tonic",
+ "uuid",
 ]
 
 [[package]]

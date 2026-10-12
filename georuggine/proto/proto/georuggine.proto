@@ -169,11 +169,14 @@ message StartTripResponse {
 
 
 /*
- * La richiesta non contiene parametri:
- * l'utente viene identificato tramite il JWT
- * presente nelle metadata gRPC.
+ * L'utente viene identificato tramite il JWT.
+ *
+ * client_instance_id identifica invece
+ * la specifica istanza dell'applicazione client
+ * che sta effettuando la richiesta.
  */
 message GetActiveTripRequest {
+    string client_instance_id = 1;
 }
 
 
@@ -186,10 +189,29 @@ message GetActiveTripRequest {
  *
  * trip_id è valorizzato solamente quando
  * active è true.
+ *
+ * can_track indica se questa specifica
+ * istanza client può produrre coordinate.
  */
 message GetActiveTripResponse {
     bool active = 1;
     string trip_id = 2;
+    bool can_track = 3;
+
+    /*
+     * Stato autorevole del trip mantenuto
+     * dal server runtime.
+     */
+    string status = 4;
+
+    /*
+     * Indica se il server possiede già
+     * una posizione valida per il trip.
+     */
+    bool has_position = 5;
+
+    double latitude = 6;
+    double longitude = 7;
 }
 
 
@@ -197,6 +219,12 @@ message PositionUpdate {
     string trip_id = 1;
     double latitude = 2;
     double longitude = 3;
+
+    /*
+     * Identifica la specifica istanza client
+     * che sta inviando la posizione.
+     */
+    string client_instance_id = 4;
 }
 
 

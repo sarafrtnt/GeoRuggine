@@ -98,6 +98,17 @@ pub struct ConnectedUser {
     pub current_trip_id: Option<Uuid>,
 
     /*
+     * Istanza client che possiede attualmente
+     * il diritto di produrre coordinate
+     * per il trip attivo.
+     *
+     * None significa che nessuna istanza
+     * possiede il tracking e una nuova istanza
+     * può acquisirlo.
+     */
+    pub tracking_owner_instance_id: Option<Uuid>,
+
+    /*
      * Ultima posizione ricevuta.
      */
     pub last_position: Option<Coordinate>,
@@ -139,6 +150,9 @@ impl ConnectedUser {
 
             current_trip_id:
                 None,
+            
+            tracking_owner_instance_id:
+                None,
 
             last_position:
                 None,
@@ -174,6 +188,9 @@ impl ConnectedUser {
         self.current_trip_id =
             Some(trip_id);
 
+        self.tracking_owner_instance_id =
+            None;
+
         self.last_position =
             None;
 
@@ -200,6 +217,9 @@ impl ConnectedUser {
             UserStatus::Disconnected;
 
         self.current_trip_id =
+            None;
+        
+        self.tracking_owner_instance_id =
             None;
 
         self.last_position =
@@ -387,6 +407,17 @@ impl ConnectedUser {
         {
             self.current_status =
                 UserStatus::Disconnected;
+
+            /*
+             * Se il client non comunica più,
+             * liberiamo anche la ownership del tracking.
+             *
+             * In questo modo un'altra istanza
+             * dello stesso utente potrà riprendere
+             * il trip senza crearne uno nuovo.
+             */ 
+            self.tracking_owner_instance_id =
+                None;    
         }
 
 
