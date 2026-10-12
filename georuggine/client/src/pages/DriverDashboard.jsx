@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
-
+import MessagePanel from "../components/MessagePanel";
 
 import {
   startTrip,
@@ -431,6 +431,8 @@ function DriverDashboard() {
       </section>
       
       <StatsPanel refreshKey={statsRefreshKey} />
+
+      <MessagePanel />
 
     </DashboardLayout>
   );

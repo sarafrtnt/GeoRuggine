@@ -7,7 +7,10 @@ use proto::georuggine::{
     GetMyMessagesRequest,
     GetMessagesToServerRequest,
     MessageData,
+    SendMessageToServerRequest,
     SubscribeMessagesRequest,
+    SendDirectMessageRequest,
+    SendBroadcastMessageRequest,
 };
 
 use tauri::{AppHandle, Emitter, State};
@@ -385,4 +388,229 @@ pub async fn get_message_history(
     messages.sort_by_key(|message| message.timestamp);
 
     Ok(messages)
+}
+
+
+/*
+ * SEND_MESSAGE_TO_SERVER
+ *
+ * Permette al DRIVER di inviare un messaggio al server.
+ * Il JWT identifica il mittente, quindi non dobbiamo
+ * chiedere al frontend di specificare il suo UUID.
+ */
+#[tauri::command]
+pub async fn send_message_to_server(
+    state: State<'_, AppState>,
+    content: String,
+) -> Result<String, String> {
+
+    // Verifica che il messaggio non sia vuoto.
+    let content = content.trim();
+
+    if content.is_empty() {
+        return Err("Il messaggio non può essere vuoto".to_string());
+    }
+
+    // Recupera il JWT e il ruolo dalla sessione.
+    let token = {
+        let client_state = state.client.lock().await;
+
+        let token = client_state.token.clone()
+            .ok_or_else(|| "Utente non autenticato".to_string())?;
+
+        let role = client_state.role.as_deref()
+            .ok_or_else(|| "Ruolo utente non disponibile".to_string())?;
+
+        if !role.eq_ignore_ascii_case("DRIVER") {
+            return Err(
+                "Solo i DRIVER possono inviare messaggi al server".to_string()
+            );
+        }
+
+        token
+    };
+
+    // Recupera la connessione gRPC condivisa.
+    let network = {
+        let network = state.network.lock().await;
+
+        network.clone()
+            .ok_or_else(|| "Connessione al server non disponibile".to_string())?
+    };
+
+    // Crea un client gRPC autenticato tramite JWT.
+    let mut client = network.authenticated_client(&token)?;
+
+    // Invia il messaggio al server.
+    let response = client
+        .send_message_to_server(
+            Request::new(SendMessageToServerRequest {
+                content: content.to_string(),
+            })
+        )
+        .await
+        .map_err(|error| error.to_string())?
+        .into_inner();
+
+    if !response.success {
+        return Err(response.message);
+    }
+
+    Ok(response.message)
+}
+
+
+/*
+ * SEND_DIRECT_MESSAGE
+ *
+ * Permette all'ADMIN di inviare un messaggio
+ * a uno specifico DRIVER, identificato tramite UUID.
+ */
+#[tauri::command]
+pub async fn send_direct_message(
+    state: State<'_, AppState>,
+    receiver_id: String,
+    content: String,
+) -> Result<String, String> {
+
+    // Controlla che il destinatario e il messaggio non siano vuoti.
+    let receiver_id = receiver_id.trim();
+    let content = content.trim();
+
+    if receiver_id.is_empty() {
+        return Err("Inserisci l'UUID del destinatario".to_string());
+    }
+
+    // Verifica che il destinatario sia un UUID valido.
+    uuid::Uuid::parse_str(receiver_id)
+        .map_err(|_| "UUID destinatario non valido".to_string())?;
+
+    if content.is_empty() {
+        return Err("Il messaggio non può essere vuoto".to_string());
+    }
+
+    // Recupera il JWT e verifica il ruolo ADMIN.
+    let token = {
+        let client_state = state.client.lock().await;
+
+        let token = client_state.token.clone()
+            .ok_or_else(|| "Utente non autenticato".to_string())?;
+
+        let role = client_state.role.as_deref()
+            .ok_or_else(|| "Ruolo utente non disponibile".to_string())?;
+
+        if !role.eq_ignore_ascii_case("ADMIN") {
+            return Err(
+                "Solo gli ADMIN possono inviare messaggi diretti".to_string()
+            );
+        }
+
+        token
+    };
+
+    // Recupera la connessione gRPC.
+    let network = {
+        let network = state.network.lock().await;
+
+        network.clone()
+            .ok_or_else(|| "Connessione al server non disponibile".to_string())?
+    };
+
+    // Crea un client gRPC autenticato.
+    let mut client = network.authenticated_client(&token)?;
+
+    // Invia il messaggio al destinatario.
+    let response = client
+        .send_direct_message(
+            Request::new(SendDirectMessageRequest {
+                receiver_id: receiver_id.to_string(),
+                content: content.to_string(),
+            })
+        )
+        .await
+        .map_err(|error| error.to_string())?
+        .into_inner();
+
+    // Verifica la conferma restituita dal server.
+    if !response.success {
+        return Err(response.message);
+    }
+
+    Ok(response.message)
+}
+
+
+/*
+ * SEND_BROADCAST_MESSAGE
+ *
+ * Permette all'ADMIN di inviare un messaggio
+ * broadcast, destinato a tutti i DRIVER.
+ * 
+ * 
+ * Nel messaggio diretto avevamo bisogno di receiver_id, 
+ * perché dovevamo indicare un destinatario specifico.
+ * Nel broadcast, invece, inviamo soltanto content. 
+ * Sarà il server a gestire la distribuzione del messaggio 
+ * agli utenti autorizzati a riceverlo.
+ */
+#[tauri::command]
+pub async fn send_broadcast_message(
+    state: State<'_, AppState>,
+    content: String,
+) -> Result<String, String> {
+
+    // Verifica che il messaggio non sia vuoto.
+    let content = content.trim();
+
+    if content.is_empty() {
+        return Err("Il messaggio non può essere vuoto".to_string());
+    }
+
+    // Recupera il JWT e verifica il ruolo ADMIN.
+    let token = {
+        let client_state = state.client.lock().await;
+
+        let token = client_state.token.clone()
+            .ok_or_else(|| "Utente non autenticato".to_string())?;
+
+        let role = client_state.role.as_deref()
+            .ok_or_else(|| "Ruolo utente non disponibile".to_string())?;
+
+        if !role.eq_ignore_ascii_case("ADMIN") {
+            return Err(
+                "Solo gli ADMIN possono inviare messaggi broadcast".to_string()
+            );
+        }
+
+        token
+    };
+
+    // Recupera la connessione gRPC condivisa.
+    let network = {
+        let network = state.network.lock().await;
+
+        network.clone()
+            .ok_or_else(|| "Connessione al server non disponibile".to_string())?
+    };
+
+    // Crea un client gRPC autenticato.
+    let mut client = network.authenticated_client(&token)?;
+
+    // Invia il messaggio broadcast.
+    let response = client
+        .send_broadcast_message(
+            Request::new(SendBroadcastMessageRequest {
+                content: content.to_string(),
+            })
+        )
+        .await
+        .map_err(|error| error.to_string())?
+        .into_inner();
+
+    // Verifica la risposta del server.
+    if !response.success {
+        return Err(response.message);
+    }
+
+    Ok(response.message)
 }

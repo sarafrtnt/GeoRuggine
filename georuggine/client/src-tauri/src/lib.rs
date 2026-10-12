@@ -30,7 +30,12 @@ use commands::stats::{
     get_user_stats,
 };
 
-use commands::message::get_message_history;
+use commands::message::{
+    get_message_history,
+    send_message_to_server,
+    send_direct_message,
+    send_broadcast_message,
+};
 
 #[cfg_attr(
     mobile,
@@ -66,6 +71,9 @@ pub fn run() {
                 get_my_stats,
                 get_user_stats,
                 get_message_history,
+                send_message_to_server,
+                send_direct_message,
+                send_broadcast_message
             ]
         )
 
