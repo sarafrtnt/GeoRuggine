@@ -1,80 +1,300 @@
-import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import {
+  useEffect,
+  useState
+} from "react";
+
+import {
+  listen
+} from "@tauri-apps/api/event";
 
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
 import MessagePanel from "../components/MessagePanel";
+import TrajectoryPanel from "../components/TrajectoryPanel";
+
+import {
+  useServerConnection
+} from "../context/ServerConnectionContext";
 
 import {
   startTrip,
   endTrip,
   getClientState,
+  getCachedCurrentTrip,
   recoverTrip,
 } from "../api/tripApi";
 
 
+function readableError(err) {
+
+  const message =
+    typeof err === "string"
+      ? err
+      : err?.message ?? "";
+
+
+  const normalized =
+    message.toLowerCase();
+
+
+  if (
+    normalized.includes("transport")
+    || normalized.includes("tcp connect")
+    || normalized.includes("connectionrefused")
+    || normalized.includes("currently unavailable")
+    || normalized.includes("connessione al server")
+    || normalized.includes("impossibile connettersi")
+  ) {
+    return "Server non raggiungibile.";
+  }
+
+
+  return (
+    message
+    || "Si è verificato un errore."
+  );
+}
+
+
 function DriverDashboard() {
 
-  const [tripId, setTripId] = useState(null);
-
-  const [status, setStatus] = useState("DISCONNECTED");
-
-  const [position, setPosition] = useState(null);
-
-  const [loading, setLoading] = useState(false);
-
-  const [error, setError] = useState("");
-
-  const [statsRefreshKey, setStatsRefreshKey] = useState(0);
+  const {
+    connected,
+    online,
+    offline,
+  } =
+    useServerConnection();
 
 
-  const tripActive = tripId !== null;
+  const [tripId, setTripId] =
+    useState(null);
+
+
+  const [status, setStatus] =
+    useState("DISCONNECTED");
+
+
+  const [position, setPosition] =
+    useState(null);
+
+
+  const [trajectory, setTrajectory] =
+    useState([]);
+
+
+  const [loading, setLoading] =
+    useState(false);
+
+
+  const [error, setError] =
+    useState("");
+
+
+  const [
+    statsRefreshKey,
+    setStatsRefreshKey
+  ] =
+    useState(0);
+
+
+  const tripActive =
+    tripId !== null;
+
+
+  async function synchronizeLocalState() {
+
+    const currentState =
+      await getClientState();
+
+
+    setTripId(
+      currentState.current_trip_id
+      || null
+    );
+
+
+    setStatus(
+      currentState.status
+      || "DISCONNECTED"
+    );
+
+
+    if (
+      currentState.current_trip_id
+    ) {
+
+      setPosition(
+        currentState.current_position
+      );
+
+    } else {
+
+      setPosition(null);
+    }
+
+
+    return currentState;
+  }
+
+
+  async function refreshTrajectoryFromCache() {
+
+    const cachedTrip =
+      await getCachedCurrentTrip();
+
+
+    if (!cachedTrip) {
+
+      setTrajectory([]);
+
+      return null;
+    }
+
+
+    setTrajectory(
+      cachedTrip.positions
+      || []
+    );
+
+
+    return cachedTrip;
+  }
+
+
+  async function restoreTripFromCache() {
+
+    const cachedTrip =
+      await getCachedCurrentTrip();
+
+
+    if (!cachedTrip) {
+
+      setTripId(null);
+
+      setStatus(
+        "DISCONNECTED"
+      );
+
+      setPosition(null);
+
+      setTrajectory([]);
+
+      return;
+    }
+
+
+    setTripId(
+      cachedTrip.trip_id
+    );
+
+
+    setStatus(
+      "DISCONNECTED"
+    );
+
+
+    setTrajectory(
+      cachedTrip.positions
+      || []
+    );
+
+
+    if (
+      cachedTrip.last_position
+    ) {
+
+      setPosition({
+        latitude:
+          cachedTrip.last_position.latitude,
+
+        longitude:
+          cachedTrip.last_position.longitude,
+      });
+
+    } else {
+
+      setPosition(null);
+    }
+  }
+
+
+  async function recoverTrackingFromServer() {
+
+    const recovery =
+      await recoverTrip();
+
+
+    if (
+      !recovery.active
+      || !recovery.trip_id
+    ) {
+
+      setTripId(null);
+
+      setStatus(
+        "DISCONNECTED"
+      );
+
+      setPosition(null);
+
+      setTrajectory([]);
+
+      return;
+    }
+
+
+    const recoveredState =
+      await getClientState();
+
+
+    setTripId(
+      recoveredState.current_trip_id
+      || recovery.trip_id
+    );
+
+
+    setStatus(
+      recoveredState.status
+      || "DISCONNECTED"
+    );
+
+
+    setPosition(
+      recoveredState.current_position
+    );
+
+
+    await refreshTrajectoryFromCache();
+
+
+    setStatsRefreshKey(
+      previous =>
+        previous + 1
+    );
+  }
 
 
   /*
-   * Tracking + recovery dello stato corrente.
-   *
-   * Gli aggiornamenti del tracking vengono ricevuti
-   * tramite l'evento Tauri "tracking-update",
-   * emesso dal backend Rust dopo ogni SendPosition.
-   *
-   * Il listener viene registrato prima di recuperare
-   * lo stato corrente. In questo modo evitiamo di
-   * perdere eventuali aggiornamenti emessi durante
-   * l'inizializzazione della dashboard.
-   *
-   * Il recupero avviene in due fasi:
-   *
-   * 1. controlliamo prima ClientState tramite
-   *    getClientState();
-   *
-   * 2. se il client locale non conosce alcun trip,
-   *    chiediamo al server tramite recoverTrip()
-   *    se esiste un viaggio ancora aperto.
-   *
-   * In questo modo un semplice refresh della UI
-   * non riavvia inutilmente il tracking task,
-   * mentre dopo una chiusura completa dell'app
-   * il trip può essere recuperato dal server.
-   *
-   * La logica MOVING / STOPPED / DISCONNECTED
-   * continua a essere calcolata lato server.
+   * Listener live del tracking.
    */
   useEffect(() => {
-    let unlisten = null;
+
     let cancelled = false;
+    let unlisten = null;
 
 
-    async function initializeTracking() {
+    async function initializeTrackingListener() {
 
-      /*
-       * Registriamo prima il listener degli
-       * aggiornamenti live del tracking.
-       */
-      unlisten =
+      const stopListening =
         await listen(
           "tracking-update",
-          (event) => {
+          async event => {
+
+            if (cancelled) {
+              return;
+            }
+
+
             const update =
               event.payload;
 
@@ -92,172 +312,287 @@ function DriverDashboard() {
             setPosition(
               update.position
             );
-            setStatsRefreshKey((previous) => previous + 1);
+
+
+            /*
+             * Il backend salva la posizione
+             * confermata in Sled prima di
+             * emettere questo evento.
+             *
+             * Possiamo quindi rileggere la cache
+             * e aggiornare la traiettoria corrente.
+             */
+            try {
+
+              await refreshTrajectoryFromCache();
+
+            } catch (err) {
+
+              console.error(
+                "Errore aggiornamento traiettoria dalla cache:",
+                err
+              );
+            }
+
+
+            /*
+             * Se siamo disconnessi non chiediamo
+             * nuove statistiche al server.
+             */
+            if (
+              update.status
+              !== "DISCONNECTED"
+            ) {
+
+              setStatsRefreshKey(
+                previous =>
+                  previous + 1
+              );
+            }
           }
         );
 
 
+      if (cancelled) {
+
+        stopListening();
+
+        return;
+      }
+
+
+      unlisten =
+        stopListening;
+
+
+      /*
+       * Stato locale iniziale.
+       */
       try {
 
-        /*
-         * Prima controlliamo lo stato già mantenuto
-         * dal backend Tauri.
-         *
-         * Questo copre, per esempio, il caso di un
-         * refresh della dashboard durante un trip.
-         */
-        const currentState =
-          await getClientState();
+        await synchronizeLocalState();
 
-
-        if (cancelled) {
-          return;
-        }
-
-
-        /*
-         * Se Tauri conosce già il trip attivo,
-         * non dobbiamo eseguire una recovery
-         * dal server e soprattutto non dobbiamo
-         * riavviare il tracking task.
-         */
-        if (currentState.current_trip_id) {
-
-          setTripId(
-            currentState.current_trip_id
-          );
-
-
-          setStatus(
-            currentState.status
-            || "DISCONNECTED"
-          );
-
-
-          setPosition(
-            currentState.current_position
-          );
-
-
-          return;
-        }
-
-
-        /*
-         * Il client locale non conosce alcun trip.
-         *
-         * Potrebbe però esistere ancora un trip
-         * aperto lato server, per esempio dopo
-         * la chiusura e il riavvio dell'app.
-         */
-        const recovery =
-          await recoverTrip();
-
-
-        if (cancelled) {
-          return;
-        }
-
-
-        /*
-         * Nessun trip aperto è stato trovato
-         * neppure lato server.
-         */
-        if (!recovery.active
-            || !recovery.trip_id) {
-
-          setTripId(null);
-
-          setStatus(
-            "DISCONNECTED"
-          );
-
-          setPosition(null);
-
-          return;
-        }
-
-
-        /*
-         * recoverTrip() ha ricostruito il ClientState
-         * e ha fatto ripartire il tracking task.
-         *
-         * Recuperiamo quindi lo stato locale appena
-         * aggiornato per sincronizzare subito la UI.
-         */
-        const recoveredState =
-          await getClientState();
-
-
-        if (cancelled) {
-          return;
-        }
-
-
-        setTripId(
-          recoveredState.current_trip_id
-          || recovery.trip_id
-        );
-
-
-        setStatus(
-          recoveredState.status
-          || "DISCONNECTED"
-        );
-
-
-        setPosition(
-          recoveredState.current_position
-        );
+        await refreshTrajectoryFromCache();
 
       } catch (err) {
 
-        if (!cancelled) {
-          setError(
-            String(err)
-          );
-        }
+        console.error(
+          "Errore recupero stato locale:",
+          err
+        );
       }
     }
 
 
-    initializeTracking();
+    initializeTrackingListener();
 
 
-    /*
-     * Cleanup del listener Tauri quando
-     * la dashboard viene smontata.
-     */
     return () => {
+
       cancelled = true;
+
 
       if (unlisten) {
         unlisten();
       }
     };
+
   }, []);
 
 
+  /*
+   * Sincronizzazione con lo stato globale
+   * della connessione.
+   */
+  useEffect(() => {
+
+    let cancelled = false;
+
+
+    async function handleConnectionChange() {
+
+      /*
+       * Stato iniziale ancora sconosciuto.
+       */
+      if (connected === null) {
+        return;
+      }
+
+
+      /*
+       * SERVER OFFLINE
+       */
+      if (offline) {
+
+        try {
+
+          await restoreTripFromCache();
+
+        } catch (err) {
+
+          console.error(
+            "Errore recupero viaggio dalla cache locale:",
+            err
+          );
+
+
+          setStatus(
+            "DISCONNECTED"
+          );
+        }
+
+
+        setError(
+          "Sei offline."
+        );
+
+
+        return;
+      }
+
+
+      /*
+       * SERVER ONLINE
+       */
+      if (online) {
+
+        setError("");
+
+
+        try {
+
+          const currentState =
+            await getClientState();
+
+
+          if (cancelled) {
+            return;
+          }
+
+
+          /*
+           * Caso 1:
+           * trip locale presente e stato valido.
+           */
+          if (
+            currentState.current_trip_id
+            && currentState.status
+              !== "DISCONNECTED"
+          ) {
+
+            setTripId(
+              currentState.current_trip_id
+            );
+
+
+            setStatus(
+              currentState.status
+            );
+
+
+            setPosition(
+              currentState.current_position
+            );
+
+
+            await refreshTrajectoryFromCache();
+
+
+            return;
+          }
+
+
+          /*
+           * Caso 2:
+           * trip locale presente ma rimasto
+           * DISCONNECTED dopo un periodo offline.
+           *
+           * Recuperiamo lo stato autorevole
+           * dal server e riavviamo il tracking.
+           */
+          if (
+            currentState.current_trip_id
+          ) {
+
+            await recoverTrackingFromServer();
+
+            return;
+          }
+
+
+          /*
+           * Caso 3:
+           * nessun trip locale.
+           *
+           * Chiediamo comunque al server:
+           * potrebbe esistere un viaggio aperto
+           * che il client deve recuperare.
+           */
+          await recoverTrackingFromServer();
+
+
+        } catch (err) {
+
+          if (!cancelled) {
+
+            setError(
+              readableError(
+                err
+              )
+            );
+          }
+        }
+      }
+    }
+
+
+    handleConnectionChange();
+
+
+    return () => {
+      cancelled = true;
+    };
+
+  }, [
+    connected
+  ]);
+
+
   async function handleStartTrip() {
+
     setError("");
+
+
+    if (offline) {
+
+      setError(
+        "Non puoi avviare un viaggio mentre sei offline."
+      );
+
+      return;
+    }
+
+
     setLoading(true);
 
+
     try {
+
       const result =
         await startTrip();
 
 
-      /*
-       * Il server può restituire il trip_id
-       * anche se esisteva già un trip attivo.
-       *
-       * In questo caso sincronizziamo comunque
-       * la UI con il trip restituito dal server.
-       */
-      if (result.trip_id) {
+      if (
+        result.trip_id
+      ) {
+
         setTripId(
           result.trip_id
         );
+
+
+        setTrajectory([]);
+
 
         return;
       }
@@ -268,58 +603,94 @@ function DriverDashboard() {
         || "Impossibile avviare il viaggio."
       );
 
+
     } catch (err) {
+
       setError(
-        String(err)
+        readableError(
+          err
+        )
       );
 
+
     } finally {
+
       setLoading(false);
     }
   }
 
 
   async function handleEndTrip() {
+
     if (!tripId) {
       return;
     }
 
 
     setError("");
+
+
+    if (offline) {
+
+      setError(
+        "Non puoi terminare un viaggio mentre sei offline."
+      );
+
+      return;
+    }
+
+
     setLoading(true);
 
 
     try {
+
       const result =
         await endTrip();
 
 
-      if (!result.success) {
+      if (
+        !result.success
+      ) {
+
         setError(
-          result.message || "Impossibile terminare il viaggio."
+          result.message
+          || "Impossibile terminare il viaggio."
         );
+
 
         return;
       }
 
 
-      /*
-       * Se EndTrip ha successo, resettiamo
-       * anche lo stato mostrato nella dashboard.
-       */
       setTripId(null);
-      setStatus( "DISCONNECTED" );
-      setPosition(null);
 
-      // Recupera le statistiche definitive dopo EndTrip.
-      setStatsRefreshKey((previous) => previous + 1);
-
-    } catch (err) {
-      setError(
-        String(err)
+      setStatus(
+        "DISCONNECTED"
       );
 
+      setPosition(null);
+
+      setTrajectory([]);
+
+
+      setStatsRefreshKey(
+        previous =>
+          previous + 1
+      );
+
+
+    } catch (err) {
+
+      setError(
+        readableError(
+          err
+        )
+      );
+
+
     } finally {
+
       setLoading(false);
     }
   }
@@ -351,14 +722,17 @@ function DriverDashboard() {
 
           <button
             type="button"
-            onClick={handleStartTrip}
+            onClick={
+              handleStartTrip
+            }
             disabled={
               tripActive
               || loading
             }
           >
             {
-              loading && !tripActive
+              loading
+              && !tripActive
                 ? "Avvio..."
                 : "Avvia viaggio"
             }
@@ -367,14 +741,17 @@ function DriverDashboard() {
 
           <button
             type="button"
-            onClick={handleEndTrip}
+            onClick={
+              handleEndTrip
+            }
             disabled={
               !tripActive
               || loading
             }
           >
             {
-              loading && tripActive
+              loading
+              && tripActive
                 ? "Terminazione..."
                 : "Termina viaggio"
             }
@@ -429,8 +806,26 @@ function DriverDashboard() {
         </div>
 
       </section>
-      
-      <StatsPanel refreshKey={statsRefreshKey} />
+
+
+      {
+        tripActive
+        && (
+          <TrajectoryPanel
+            trajectory={
+              trajectory
+            }
+          />
+        )
+      }
+
+
+      <StatsPanel
+        refreshKey={
+          statsRefreshKey
+        }
+      />
+
 
       <MessagePanel />
 

@@ -11,6 +11,7 @@ use proto::georuggine::{
 use tauri::{
     AppHandle,
     Emitter,
+    Manager,
 };
 
 use tokio::{
@@ -27,6 +28,7 @@ use crate::{
         RandomWalkerConfig,
     },
     state::{
+        AppState,
         ClientState,
         Coordinate,
     },
@@ -63,11 +65,13 @@ pub struct TrackingUpdate {
 fn status_from_server_message(
     message: &str,
 ) -> Option<String> {
+
     if message.contains("Moving") {
         return Some(
             "MOVING".to_string()
         );
     }
+
 
     if message.contains("Stopped") {
         return Some(
@@ -75,13 +79,167 @@ fn status_from_server_message(
         );
     }
 
+
     if message.contains("Disconnected") {
         return Some(
             "DISCONNECTED".to_string()
         );
     }
 
+
     None
+}
+
+
+/*
+ * Aggiorna soltanto lo stato del trip
+ * nella cache locale.
+ *
+ * Viene usata, ad esempio, quando il client
+ * passa a DISCONNECTED ma non esiste una
+ * nuova posizione confermata dal server.
+ */
+async fn cache_trip_status(
+    app: &AppHandle,
+    client_state: &Arc<Mutex<ClientState>>,
+    trip_id: &str,
+    status: &str,
+) {
+
+    let username = {
+
+        let state =
+            client_state
+                .lock()
+                .await;
+
+
+        state.username.clone()
+    };
+
+
+    let Some(username) =
+        username
+    else {
+        return;
+    };
+
+
+    let database = {
+
+        let app_state =
+            app.state::<AppState>();
+
+
+        let database =
+            app_state.database
+                .lock()
+                .await;
+
+
+        database
+            .as_ref()
+            .cloned()
+    };
+
+
+    let Some(database) =
+        database
+    else {
+        return;
+    };
+
+
+    if let Err(error) =
+        database.update_current_trip_status(
+            &username,
+            trip_id,
+            status,
+        )
+    {
+        log::warn!(
+            "Impossibile aggiornare lo stato del viaggio nella cache locale: {}",
+            error
+        );
+    }
+}
+
+
+/*
+ * Salva nella cache locale una posizione
+ * del viaggio soltanto dopo che il server
+ * l'ha accettata.
+ *
+ * In questo modo la traiettoria cached
+ * contiene esclusivamente coordinate
+ * confermate dal server.
+ */
+async fn cache_confirmed_position(
+    app: &AppHandle,
+    client_state: &Arc<Mutex<ClientState>>,
+    trip_id: &str,
+    status: &str,
+    position: Coordinate,
+) {
+
+    let username = {
+
+        let state =
+            client_state
+                .lock()
+                .await;
+
+
+        state.username.clone()
+    };
+
+
+    let Some(username) =
+        username
+    else {
+        return;
+    };
+
+
+    let database = {
+
+        let app_state =
+            app.state::<AppState>();
+
+
+        let database =
+            app_state.database
+                .lock()
+                .await;
+
+
+        database
+            .as_ref()
+            .cloned()
+    };
+
+
+    let Some(database) =
+        database
+    else {
+        return;
+    };
+
+
+    if let Err(error) =
+        database.save_trip_position(
+            &username,
+            trip_id,
+            status,
+            position.latitude,
+            position.longitude,
+        )
+    {
+        log::warn!(
+            "Impossibile salvare la posizione nella cache locale del viaggio: {}",
+            error
+        );
+    }
 }
 
 
@@ -94,9 +252,10 @@ fn status_from_server_message(
  * 1. genera una nuova posizione;
  * 2. la invia tramite SendPosition;
  * 3. aggiorna ClientState;
- * 4. notifica React tramite evento Tauri;
- * 5. attende 30 secondi;
- * 6. ripete.
+ * 4. salva localmente la posizione confermata;
+ * 5. notifica React tramite evento Tauri;
+ * 6. attende 30 secondi;
+ * 7. ripete.
  *
  * Se il server non è raggiungibile,
  * il client passa a DISCONNECTED e
@@ -118,8 +277,10 @@ pub fn spawn_tracking_task(
     client_instance_id: String,
     start_position: Coordinate,
 ) -> JoinHandle<()> {
+
     tokio::spawn(
         async move {
+
             /*
              * Configurazione della simulazione.
              *
@@ -139,10 +300,12 @@ pub fn spawn_tracking_task(
                     10,
                 );
 
+
             let mut walker =
                 RandomWalker::new(
                     config
                 );
+
 
             /*
              * Se un invio fallisce, conserviamo
@@ -153,7 +316,9 @@ pub fn spawn_tracking_task(
                 Option<Coordinate> =
                 None;
 
+
             loop {
+
                 /*
                  * Generiamo una nuova posizione soltanto
                  * se non esiste già una posizione
@@ -161,12 +326,15 @@ pub fn spawn_tracking_task(
                  */
                 let position =
                     match pending_position {
+
                         Some(position) =>
                             position,
+
 
                         None =>
                             walker.next_position(),
                     };
+
 
                 /*
                  * Creiamo un client autenticato.
@@ -177,18 +345,23 @@ pub fn spawn_tracking_task(
                             &token
                         )
                     {
+
                         Ok(client) =>
                             client,
 
+
                         Err(error) => {
+
                             log::error!(
                                 "Errore creazione client autenticato: {}",
                                 error
                             );
 
+
                             break;
                         }
                     };
+
 
                 /*
                  * Invio posizione al server.
@@ -214,12 +387,17 @@ pub fn spawn_tracking_task(
                         )
                         .await;
 
+
                 match response {
+
                     Ok(response) => {
+
                         let ack =
                             response.into_inner();
 
+
                         if !ack.success {
+
                             /*
                              * Se un'altra istanza possiede
                              * già il tracking, questa istanza
@@ -232,10 +410,12 @@ pub fn spawn_tracking_task(
                             if ack.message.contains(
                                 "Tracking già gestito da un'altra istanza client"
                             ) {
+
                                 log::info!(
                                     "Tracking del trip {} già gestito da un'altra istanza",
                                     trip_id
                                 );
+
 
                                 /*
                                  * L'istanza rimane in standby:
@@ -255,15 +435,20 @@ pub fn spawn_tracking_task(
                                         )
                                         .await;
 
+
                                 match synchronization {
+
                                     Ok(response) => {
+
                                         let synchronized =
                                             response.into_inner();
+
 
                                         if synchronized.active
                                             && synchronized.trip_id
                                                 == trip_id
                                         {
+
                                             let synchronized_status =
                                                 if synchronized.status
                                                     .is_empty()
@@ -274,6 +459,7 @@ pub fn spawn_tracking_task(
                                                     synchronized.status
                                                 };
 
+
                                             let synchronized_position =
                                                 if synchronized.has_position
                                                 {
@@ -282,19 +468,23 @@ pub fn spawn_tracking_task(
                                                         synchronized.longitude,
                                                     )
                                                 } else {
+
                                                     let state =
                                                         client_state
                                                             .lock()
                                                             .await;
 
+
                                                     state.current_position
                                                 };
+
 
                                             {
                                                 let mut state =
                                                     client_state
                                                         .lock()
                                                         .await;
+
 
                                                 if synchronized.has_position
                                                 {
@@ -303,10 +493,29 @@ pub fn spawn_tracking_task(
                                                     );
                                                 }
 
+
                                                 state.update_status(
                                                     synchronized_status.clone()
                                                 );
                                             }
+
+
+                                            /*
+                                             * In standby aggiorniamo soltanto
+                                             * lo stato cached.
+                                             *
+                                             * Non aggiungiamo una posizione
+                                             * alla traiettoria locale perché
+                                             * questa istanza non l'ha inviata.
+                                             */
+                                            cache_trip_status(
+                                                &app,
+                                                &client_state,
+                                                &trip_id,
+                                                &synchronized_status,
+                                            )
+                                            .await;
+
 
                                             let update =
                                                 TrackingUpdate {
@@ -319,6 +528,7 @@ pub fn spawn_tracking_task(
                                                     position:
                                                         synchronized_position,
                                                 };
+
 
                                             if let Err(error) =
                                                 app.emit(
@@ -334,7 +544,9 @@ pub fn spawn_tracking_task(
                                         }
                                     }
 
+
                                     Err(error) => {
+
                                         log::error!(
                                             "Errore durante la sincronizzazione del tracking in standby: {}",
                                             error
@@ -342,8 +554,10 @@ pub fn spawn_tracking_task(
                                     }
                                 }
 
+
                                 pending_position =
                                     Some(position);
+
 
                                 tokio::time::sleep(
                                     Duration::from_secs(
@@ -352,13 +566,16 @@ pub fn spawn_tracking_task(
                                 )
                                 .await;
 
+
                                 continue;
                             }
+
 
                             log::error!(
                                 "Posizione rifiutata dal server: {}",
                                 ack.message
                             );
+
 
                             /*
                              * Se il server rifiuta la posizione
@@ -370,10 +587,12 @@ pub fn spawn_tracking_task(
                             if ack.message.contains(
                                 "L'utente non ha un trip attivo"
                             ) {
+
                                 log::info!(
                                     "Tentativo di recovery del trip {}",
                                     trip_id
                                 );
+
 
                                 let recovery =
                                     grpc_client
@@ -387,10 +606,14 @@ pub fn spawn_tracking_task(
                                         )
                                         .await;
 
+
                                 match recovery {
+
                                     Ok(response) => {
+
                                         let recovered =
                                             response.into_inner();
+
 
                                         /*
                                          * Il server ha recuperato
@@ -401,10 +624,12 @@ pub fn spawn_tracking_task(
                                             && recovered.trip_id
                                                 == trip_id
                                         {
+
                                             log::info!(
                                                 "Trip {} recuperato correttamente",
                                                 trip_id
                                             );
+
 
                                             /*
                                              * Conserviamo la posizione
@@ -414,6 +639,7 @@ pub fn spawn_tracking_task(
                                             pending_position =
                                                 Some(position);
 
+
                                             tokio::time::sleep(
                                                 Duration::from_secs(
                                                     RETRY_INTERVAL_SECS
@@ -421,8 +647,10 @@ pub fn spawn_tracking_task(
                                             )
                                             .await;
 
+
                                             continue;
                                         }
+
 
                                         /*
                                          * Il database non contiene
@@ -434,10 +662,13 @@ pub fn spawn_tracking_task(
                                             trip_id
                                         );
 
+
                                         break;
                                     }
 
+
                                     Err(error) => {
+
                                         /*
                                          * La recovery può fallire
                                          * temporaneamente se il server
@@ -452,8 +683,10 @@ pub fn spawn_tracking_task(
                                             error
                                         );
 
+
                                         pending_position =
                                             Some(position);
+
 
                                         tokio::time::sleep(
                                             Duration::from_secs(
@@ -462,10 +695,12 @@ pub fn spawn_tracking_task(
                                         )
                                         .await;
 
+
                                         continue;
                                     }
                                 }
                             }
+
 
                             /*
                              * Se il server rifiuta la posizione
@@ -476,6 +711,7 @@ pub fn spawn_tracking_task(
                             break;
                         }
 
+
                         /*
                          * L'invio è riuscito.
                          * Non abbiamo più una posizione
@@ -484,6 +720,7 @@ pub fn spawn_tracking_task(
                         pending_position =
                             None;
 
+
                         let status =
                             status_from_server_message(
                                 &ack.message
@@ -491,6 +728,7 @@ pub fn spawn_tracking_task(
                             .unwrap_or_else(|| {
                                 "UNKNOWN".to_string()
                             });
+
 
                         /*
                          * Aggiorniamo lo stato locale.
@@ -501,14 +739,31 @@ pub fn spawn_tracking_task(
                                     .lock()
                                     .await;
 
+
                             state.update_position(
                                 position
                             );
+
 
                             state.update_status(
                                 status.clone()
                             );
                         }
+
+
+                        /*
+                         * Salviamo la posizione in Sled
+                         * soltanto DOPO la conferma del server.
+                         */
+                        cache_confirmed_position(
+                            &app,
+                            &client_state,
+                            &trip_id,
+                            &status,
+                            position,
+                        )
+                        .await;
+
 
                         /*
                          * Informiamo React.
@@ -523,6 +778,7 @@ pub fn spawn_tracking_task(
                                 position,
                             };
 
+
                         if let Err(error) =
                             app.emit(
                                 "tracking-update",
@@ -534,6 +790,7 @@ pub fn spawn_tracking_task(
                                 error
                             );
                         }
+
 
                         /*
                          * Dopo un invio riuscito
@@ -548,11 +805,14 @@ pub fn spawn_tracking_task(
                         .await;
                     }
 
+
                     Err(error) => {
+
                         log::error!(
                             "Errore durante SendPosition: {}",
                             error
                         );
+
 
                         /*
                          * Conserviamo la posizione corrente
@@ -562,6 +822,7 @@ pub fn spawn_tracking_task(
                         pending_position =
                             Some(position);
 
+
                         /*
                          * Il viaggio rimane attivo,
                          * ma il client passa a DISCONNECTED.
@@ -570,17 +831,37 @@ pub fn spawn_tracking_task(
                          * effettivamente confermata dal server.
                          */
                         let last_position = {
+
                             let mut state =
                                 client_state
                                     .lock()
                                     .await;
 
+
                             state.update_status(
                                 "DISCONNECTED".to_string()
                             );
 
+
                             state.current_position
                         };
+
+
+                        /*
+                         * Aggiorniamo nella cache soltanto
+                         * lo stato del trip.
+                         *
+                         * Non aggiungiamo la posizione che
+                         * non è stata confermata dal server.
+                         */
+                        cache_trip_status(
+                            &app,
+                            &client_state,
+                            &trip_id,
+                            "DISCONNECTED",
+                        )
+                        .await;
+
 
                         /*
                          * Informiamo React.
@@ -597,6 +878,7 @@ pub fn spawn_tracking_task(
                                     last_position,
                             };
 
+
                         if let Err(emit_error) =
                             app.emit(
                                 "tracking-update",
@@ -608,6 +890,7 @@ pub fn spawn_tracking_task(
                                 emit_error
                             );
                         }
+
 
                         /*
                          * Il task non termina.

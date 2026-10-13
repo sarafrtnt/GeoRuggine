@@ -12,6 +12,10 @@ export async function getClientState() {
   return await invoke("get_client_state");
 }
 
+export async function getCachedCurrentTrip() {
+  return await invoke("get_cached_current_trip");
+}
+
 export async function recoverTrip() {
   return await invoke("recover_trip");
 }

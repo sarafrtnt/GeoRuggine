@@ -5,7 +5,9 @@ mod randomwalker;
 mod state;
 
 use commands::state::{
+    get_cached_current_trip,
     get_client_state,
+    get_server_connection_state,
     get_session,
 };
 
@@ -34,6 +36,7 @@ use commands::stats::{
 };
 
 use commands::message::{
+    get_cached_message_history,
     get_message_history,
     send_message_to_server,
     send_direct_message,
@@ -72,10 +75,15 @@ pub fn run() {
                         // dell'app sullo stesso dispositivo,
                         // viene mantenuta l'istanza già attiva.
                         if let Some(window) =
-                            app.get_webview_window("main")
+                            app.get_webview_window(
+                                "main"
+                            )
                         {
-                            let _ = window.show();
-                            let _ = window.set_focus();
+                            let _ =
+                                window.show();
+
+                            let _ =
+                                window.set_focus();
                         }
                     }
                 )
@@ -94,9 +102,12 @@ pub fn run() {
                 recover_trip,
                 end_trip,
                 get_client_state,
+                get_cached_current_trip,
+                get_server_connection_state,
                 get_session,
                 get_my_stats,
                 get_user_stats,
+                get_cached_message_history,
                 get_message_history,
                 send_message_to_server,
                 send_direct_message,
@@ -104,27 +115,18 @@ pub fn run() {
             ]
         )
 
-        .setup(move |app| {
+        .setup(
+            move |app| {
 
-            let app_data_dir =
-                app.path()
-                    .app_data_dir()?;
+                let app_data_dir =
+                    app.path()
+                        .app_data_dir()?;
 
 
-            let database =
-                LocalDatabase::open(
-                    &app_data_dir
-                )
-                .map_err(|error| {
-                    std::io::Error::other(
-                        error
+                let database =
+                    LocalDatabase::open(
+                        &app_data_dir
                     )
-                })?;
-
-
-            let client_instance_id =
-                database
-                    .load_or_create_client_instance_id()
                     .map_err(|error| {
                         std::io::Error::other(
                             error
@@ -132,30 +134,41 @@ pub fn run() {
                     })?;
 
 
-            app.manage(
-                AppState::new(
-                    start_position,
-                    client_instance_id,
-                    database,
-                )
-            );
+                let client_instance_id =
+                    database
+                        .load_or_create_client_instance_id()
+                        .map_err(|error| {
+                            std::io::Error::other(
+                                error
+                            )
+                        })?;
 
 
-            if cfg!(
-                debug_assertions
-            ) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(
-                            log::LevelFilter::Info
-                        )
-                        .build(),
-                )?;
+                app.manage(
+                    AppState::new(
+                        start_position,
+                        client_instance_id,
+                        database,
+                    )
+                );
+
+
+                if cfg!(
+                    debug_assertions
+                ) {
+                    app.handle().plugin(
+                        tauri_plugin_log::Builder::default()
+                            .level(
+                                log::LevelFilter::Info
+                            )
+                            .build(),
+                    )?;
+                }
+
+
+                Ok(())
             }
-
-
-            Ok(())
-        })
+        )
 
         .run(
             tauri::generate_context!()

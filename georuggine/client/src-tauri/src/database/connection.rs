@@ -1,6 +1,16 @@
 use std::{
+    collections::HashSet,
     fs,
     path::Path,
+    time::{
+        SystemTime,
+        UNIX_EPOCH,
+    },
+};
+
+use serde::{
+    Deserialize,
+    Serialize,
 };
 
 use uuid::Uuid;
@@ -13,12 +23,60 @@ const ROLE_KEY: &[u8] = b"session:role";
 const CLIENT_INSTANCE_ID_KEY: &[u8] =
     b"client:instance_id";
 
+const MAX_CACHED_MESSAGES: usize = 200;
+const MAX_CACHED_TRIP_POSITIONS: usize = 300;
+
 
 #[derive(Debug, Clone)]
 pub struct StoredSession {
     pub token: String,
     pub username: String,
     pub role: String,
+}
+
+
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+)]
+pub struct CachedMessage {
+    pub id: String,
+    pub sender_id: String,
+    pub receiver_id: String,
+    pub content: String,
+    pub is_broadcast: bool,
+    pub timestamp: i64,
+}
+
+
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+)]
+pub struct CachedTripPosition {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub timestamp: i64,
+}
+
+
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+)]
+pub struct CachedCurrentTrip {
+    pub trip_id: String,
+    pub status: String,
+    pub last_position:
+        Option<CachedTripPosition>,
+    pub positions:
+        Vec<CachedTripPosition>,
 }
 
 
@@ -67,6 +125,50 @@ impl LocalDatabase {
             Self {
                 db,
             }
+        )
+    }
+
+
+    fn message_cache_key(
+        username: &str,
+    ) -> Vec<u8> {
+        format!(
+            "messages:{}",
+            username
+        )
+        .into_bytes()
+    }
+
+
+    fn current_trip_cache_key(
+        username: &str,
+    ) -> Vec<u8> {
+        format!(
+            "trip:current:{}",
+            username
+        )
+        .into_bytes()
+    }
+
+
+    fn current_timestamp(
+    ) -> Result<i64, String> {
+
+        let duration =
+            SystemTime::now()
+                .duration_since(
+                    UNIX_EPOCH
+                )
+                .map_err(|error| {
+                    format!(
+                        "Impossibile determinare il timestamp corrente: {}",
+                        error
+                    )
+                })?;
+
+
+        Ok(
+            duration.as_secs() as i64
         )
     }
 
@@ -342,6 +444,524 @@ impl LocalDatabase {
             .map_err(|error| {
                 format!(
                     "Impossibile sincronizzare la cancellazione della sessione locale: {}",
+                    error
+                )
+            })?;
+
+
+        Ok(())
+    }
+
+
+    pub fn load_messages(
+        &self,
+        username: &str,
+    ) -> Result<Vec<CachedMessage>, String> {
+
+        let key =
+            Self::message_cache_key(
+                username
+            );
+
+
+        let Some(value) =
+            self.db
+                .get(key)
+                .map_err(|error| {
+                    format!(
+                        "Impossibile leggere la cache dei messaggi: {}",
+                        error
+                    )
+                })?
+        else {
+            return Ok(Vec::new());
+        };
+
+
+        let mut messages:
+            Vec<CachedMessage> =
+            serde_json::from_slice(
+                value.as_ref()
+            )
+            .map_err(|error| {
+                format!(
+                    "Cache locale dei messaggi non valida: {}",
+                    error
+                )
+            })?;
+
+
+        messages.sort_by(
+            |left, right| {
+                left.timestamp
+                    .cmp(&right.timestamp)
+                    .then_with(|| {
+                        left.id.cmp(&right.id)
+                    })
+            }
+        );
+
+
+        Ok(messages)
+    }
+
+
+    pub fn save_messages(
+        &self,
+        username: &str,
+        messages: &[CachedMessage],
+    ) -> Result<(), String> {
+
+        let mut messages =
+            messages.to_vec();
+
+
+        // Rimuove eventuali duplicati usando
+        // l'ID persistente assegnato dal server.
+        let mut seen_ids =
+            HashSet::new();
+
+        messages.retain(
+            |message| {
+                seen_ids.insert(
+                    message.id.clone()
+                )
+            }
+        );
+
+
+        messages.sort_by(
+            |left, right| {
+                left.timestamp
+                    .cmp(&right.timestamp)
+                    .then_with(|| {
+                        left.id.cmp(&right.id)
+                    })
+            }
+        );
+
+
+        // Manteniamo soltanto gli ultimi messaggi
+        // per evitare una crescita illimitata
+        // del database locale.
+        if messages.len()
+            > MAX_CACHED_MESSAGES
+        {
+            let first_index =
+                messages.len()
+                    - MAX_CACHED_MESSAGES;
+
+            messages =
+                messages
+                    .split_off(
+                        first_index
+                    );
+        }
+
+
+        let serialized =
+            serde_json::to_vec(
+                &messages
+            )
+            .map_err(|error| {
+                format!(
+                    "Impossibile serializzare la cache dei messaggi: {}",
+                    error
+                )
+            })?;
+
+
+        let key =
+            Self::message_cache_key(
+                username
+            );
+
+
+        self.db
+            .insert(
+                key,
+                serialized,
+            )
+            .map_err(|error| {
+                format!(
+                    "Impossibile salvare la cache dei messaggi: {}",
+                    error
+                )
+            })?;
+
+
+        self.db
+            .flush()
+            .map_err(|error| {
+                format!(
+                    "Impossibile sincronizzare la cache dei messaggi: {}",
+                    error
+                )
+            })?;
+
+
+        Ok(())
+    }
+
+
+    pub fn save_message(
+        &self,
+        username: &str,
+        message: CachedMessage,
+    ) -> Result<(), String> {
+
+        let mut messages =
+            self.load_messages(
+                username
+            )?;
+
+
+        if let Some(existing) =
+            messages
+                .iter_mut()
+                .find(
+                    |existing| {
+                        existing.id
+                            == message.id
+                    }
+                )
+        {
+            *existing = message;
+        } else {
+            messages.push(message);
+        }
+
+
+        self.save_messages(
+            username,
+            &messages,
+        )
+    }
+
+
+    pub fn load_current_trip(
+        &self,
+        username: &str,
+    ) -> Result<Option<CachedCurrentTrip>, String> {
+
+        let key =
+            Self::current_trip_cache_key(
+                username
+            );
+
+
+        let Some(value) =
+            self.db
+                .get(key)
+                .map_err(|error| {
+                    format!(
+                        "Impossibile leggere la cache del viaggio corrente: {}",
+                        error
+                    )
+                })?
+        else {
+            return Ok(None);
+        };
+
+
+        let trip:
+            CachedCurrentTrip =
+            serde_json::from_slice(
+                value.as_ref()
+            )
+            .map_err(|error| {
+                format!(
+                    "Cache locale del viaggio corrente non valida: {}",
+                    error
+                )
+            })?;
+
+
+        if trip.trip_id
+            .trim()
+            .is_empty()
+        {
+            return Ok(None);
+        }
+
+
+        Ok(
+            Some(trip)
+        )
+    }
+
+
+    fn persist_current_trip(
+        &self,
+        username: &str,
+        trip: &CachedCurrentTrip,
+    ) -> Result<(), String> {
+
+        let serialized =
+            serde_json::to_vec(
+                trip
+            )
+            .map_err(|error| {
+                format!(
+                    "Impossibile serializzare la cache del viaggio corrente: {}",
+                    error
+                )
+            })?;
+
+
+        let key =
+            Self::current_trip_cache_key(
+                username
+            );
+
+
+        self.db
+            .insert(
+                key,
+                serialized,
+            )
+            .map_err(|error| {
+                format!(
+                    "Impossibile salvare la cache del viaggio corrente: {}",
+                    error
+                )
+            })?;
+
+
+        self.db
+            .flush()
+            .map_err(|error| {
+                format!(
+                    "Impossibile sincronizzare la cache del viaggio corrente: {}",
+                    error
+                )
+            })?;
+
+
+        Ok(())
+    }
+
+
+    pub fn save_current_trip(
+        &self,
+        username: &str,
+        trip_id: &str,
+        status: &str,
+    ) -> Result<(), String> {
+
+        let cached_trip =
+            self.load_current_trip(
+                username
+            )?;
+
+
+        let trip =
+            match cached_trip {
+
+                Some(mut trip)
+                    if trip.trip_id
+                        == trip_id =>
+                {
+                    trip.status =
+                        status.to_string();
+
+                    trip
+                }
+
+
+                _ =>
+                    CachedCurrentTrip {
+                        trip_id:
+                            trip_id.to_string(),
+
+                        status:
+                            status.to_string(),
+
+                        last_position:
+                            None,
+
+                        positions:
+                            Vec::new(),
+                    },
+            };
+
+
+        self.persist_current_trip(
+            username,
+            &trip,
+        )
+    }
+
+
+    pub fn update_current_trip_status(
+        &self,
+        username: &str,
+        trip_id: &str,
+        status: &str,
+    ) -> Result<(), String> {
+
+        let Some(mut trip) =
+            self.load_current_trip(
+                username
+            )?
+        else {
+            return self.save_current_trip(
+                username,
+                trip_id,
+                status,
+            );
+        };
+
+
+        if trip.trip_id
+            != trip_id
+        {
+            return self.save_current_trip(
+                username,
+                trip_id,
+                status,
+            );
+        }
+
+
+        trip.status =
+            status.to_string();
+
+
+        self.persist_current_trip(
+            username,
+            &trip,
+        )
+    }
+
+
+    pub fn save_trip_position(
+        &self,
+        username: &str,
+        trip_id: &str,
+        status: &str,
+        latitude: f64,
+        longitude: f64,
+    ) -> Result<(), String> {
+
+        let timestamp =
+            Self::current_timestamp()?;
+
+
+        let position =
+            CachedTripPosition {
+                latitude,
+                longitude,
+                timestamp,
+            };
+
+
+        let cached_trip =
+            self.load_current_trip(
+                username
+            )?;
+
+
+        let mut trip =
+            match cached_trip {
+
+                Some(trip)
+                    if trip.trip_id
+                        == trip_id =>
+                    trip,
+
+
+                _ =>
+                    CachedCurrentTrip {
+                        trip_id:
+                            trip_id.to_string(),
+
+                        status:
+                            status.to_string(),
+
+                        last_position:
+                            None,
+
+                        positions:
+                            Vec::new(),
+                    },
+            };
+
+
+        trip.status =
+            status.to_string();
+
+
+        trip.last_position =
+            Some(
+                position.clone()
+            );
+
+
+        trip.positions.push(
+            position
+        );
+
+
+        /*
+         * Manteniamo solamente gli ultimi
+         * punti del viaggio corrente.
+         *
+         * 300 posizioni con campionamento ogni
+         * 30 secondi corrispondono a circa
+         * 2 ore e 30 minuti di traiettoria locale.
+         */
+        if trip.positions.len()
+            > MAX_CACHED_TRIP_POSITIONS
+        {
+            let first_index =
+                trip.positions.len()
+                    - MAX_CACHED_TRIP_POSITIONS;
+
+
+            trip.positions =
+                trip.positions
+                    .split_off(
+                        first_index
+                    );
+        }
+
+
+        self.persist_current_trip(
+            username,
+            &trip,
+        )
+    }
+
+
+    pub fn clear_current_trip(
+        &self,
+        username: &str,
+    ) -> Result<(), String> {
+
+        let key =
+            Self::current_trip_cache_key(
+                username
+            );
+
+
+        self.db
+            .remove(
+                key
+            )
+            .map_err(|error| {
+                format!(
+                    "Impossibile eliminare la cache del viaggio corrente: {}",
+                    error
+                )
+            })?;
+
+
+        self.db
+            .flush()
+            .map_err(|error| {
+                format!(
+                    "Impossibile sincronizzare la cancellazione della cache del viaggio corrente: {}",
                     error
                 )
             })?;
