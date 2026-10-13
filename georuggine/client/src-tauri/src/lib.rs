@@ -1,4 +1,5 @@
 mod commands;
+mod database;
 mod network;
 mod randomwalker;
 mod state;
@@ -20,6 +21,8 @@ use commands::trip::{
     end_trip,
 };
 
+use database::connection::LocalDatabase;
+
 use state::{
     AppState,
     Coordinate,
@@ -37,11 +40,15 @@ use commands::message::{
     send_broadcast_message,
 };
 
+
 #[cfg_attr(
     mobile,
     tauri::mobile_entry_point
 )]
 pub fn run() {
+
+    use tauri::Manager;
+
 
     let start_position =
         Coordinate::new(
@@ -50,13 +57,33 @@ pub fn run() {
         );
 
 
-    tauri::Builder::default()
+    let mut builder =
+        tauri::Builder::default();
 
-        .manage(
-            AppState::new(
-                start_position
-            )
-        )
+
+    #[cfg(desktop)]
+    {
+        builder =
+            builder.plugin(
+                tauri_plugin_single_instance::init(
+                    |app, _args, _cwd| {
+
+                        // Se viene avviata una seconda copia
+                        // dell'app sullo stesso dispositivo,
+                        // viene mantenuta l'istanza già attiva.
+                        if let Some(window) =
+                            app.get_webview_window("main")
+                        {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                )
+            );
+    }
+
+
+    builder
 
         .invoke_handler(
             tauri::generate_handler![
@@ -77,7 +104,42 @@ pub fn run() {
             ]
         )
 
-        .setup(|app| {
+        .setup(move |app| {
+
+            let app_data_dir =
+                app.path()
+                    .app_data_dir()?;
+
+
+            let database =
+                LocalDatabase::open(
+                    &app_data_dir
+                )
+                .map_err(|error| {
+                    std::io::Error::other(
+                        error
+                    )
+                })?;
+
+
+            let client_instance_id =
+                database
+                    .load_or_create_client_instance_id()
+                    .map_err(|error| {
+                        std::io::Error::other(
+                            error
+                        )
+                    })?;
+
+
+            app.manage(
+                AppState::new(
+                    start_position,
+                    client_instance_id,
+                    database,
+                )
+            );
+
 
             if cfg!(
                 debug_assertions

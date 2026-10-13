@@ -5,9 +5,10 @@ use tokio::{
     task::JoinHandle,
 };
 
-use uuid::Uuid;
-
-use crate::network::client::NetworkClient;
+use crate::{
+    database::connection::LocalDatabase,
+    network::client::NetworkClient,
+};
 
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
@@ -142,12 +143,11 @@ impl ClientState {
 // Contiene:
 // - lo stato della sessione/client;
 // - la connessione gRPC verso il server;
-// - l'identificativo univoco di questa istanza client;
-// - l'eventuale task di tracking attivo.
+// - l'identificativo persistente dell'installazione client;
+// - l'eventuale task di tracking attivo;
+// - l'eventuale task di messaggistica attivo;
+// - il database locale.
 //
-// Il client_instance_id viene generato una sola volta
-// all'avvio del processo Tauri e rimane invariato
-// per tutta la durata dell'istanza.
 pub struct AppState {
     pub client:
         Arc<Mutex<ClientState>>,
@@ -159,7 +159,10 @@ pub struct AppState {
         Arc<Mutex<Option<JoinHandle<()>>>>,
 
     pub message_task:
-    Arc<Mutex<Option<JoinHandle<()>>>>,
+        Arc<Mutex<Option<JoinHandle<()>>>>,
+
+    pub database:
+        Arc<Mutex<Option<LocalDatabase>>>,
 
     pub client_instance_id:
         String,
@@ -169,6 +172,8 @@ pub struct AppState {
 impl AppState {
     pub fn new(
         start_position: Coordinate,
+        client_instance_id: String,
+        database: LocalDatabase,
     ) -> Self {
         Self {
             client:
@@ -195,9 +200,14 @@ impl AppState {
                     Mutex::new(None)
                 ),
 
-            client_instance_id:
-                Uuid::new_v4()
-                    .to_string(),
+            database:
+                Arc::new(
+                    Mutex::new(
+                        Some(database)
+                    )
+                ),
+
+            client_instance_id,
         }
     }
 }

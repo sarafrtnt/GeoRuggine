@@ -36,7 +36,7 @@ pub struct LoginResult {
 }
 
 
-async fn get_network_client(
+pub(crate) async fn get_network_client(
     state: &State<'_, AppState>,
 ) -> Result<NetworkClient, String> {
 
@@ -170,6 +170,7 @@ fn get_role_from_token(
     }
 }
 
+
 #[tauri::command]
 pub async fn login(
     username: String,
@@ -226,7 +227,28 @@ pub async fn login(
         );
     }
 
+
     let role = get_role_from_token(&token)?;
+
+
+    {
+        let database =
+            state.database.lock().await;
+
+        let database =
+            database
+                .as_ref()
+                .ok_or_else(|| {
+                    "Database locale non inizializzato"
+                        .to_string()
+                })?;
+
+        database.save_session(
+            &username,
+            &token,
+            &role,
+        )?;
+    }
 
 
     {
@@ -240,6 +262,7 @@ pub async fn login(
             role.clone(),
         );
     }
+
 
     // Interrompe l'eventuale task di messaggistica precedente
     // e avvia la ricezione per l'utente appena autenticato.
@@ -259,6 +282,7 @@ pub async fn login(
 
         *message_task = Some(task);
     }
+
 
     Ok(
         LoginResult {
@@ -285,6 +309,7 @@ pub async fn logout(
         }
     }
 
+
     // Interrompe la ricezione dei messaggi al logout.
     {
         let mut message_task =
@@ -295,6 +320,24 @@ pub async fn logout(
         }
     }
 
+
+    // Cancella la sessione persistita localmente.
+    {
+        let database =
+            state.database.lock().await;
+
+        let database =
+            database
+                .as_ref()
+                .ok_or_else(|| {
+                    "Database locale non inizializzato"
+                        .to_string()
+                })?;
+
+        database.clear_session()?;
+    }
+
+
     // Cancella JWT, username, ruolo e viaggio locale.
     {
         let mut client_state =
@@ -302,6 +345,7 @@ pub async fn logout(
 
         client_state.clear_session();
     }
+
 
     Ok(())
 }
