@@ -2,6 +2,7 @@
 import { useState } from "react";
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
+import MessagePanel from "../components/MessagePanel";
 
 // Verifica validità UUID
 function isValidUuid(value) {
@@ -86,6 +87,8 @@ function AdminDashboard() {
         </>
       )}
 
+      <MessagePanel />
+      
     </DashboardLayout>
   );
 }

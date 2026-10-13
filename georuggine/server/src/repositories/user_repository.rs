@@ -48,6 +48,36 @@ impl UserRepository {
     }
 
 
+    // Crea un account ADMIN tramite provisioning riservato.
+    // Non viene richiamato dalla registrazione pubblica.
+    pub async fn create_admin(
+        &self,
+        username: &str,
+        password_hash: &str,
+    ) -> Result<User, sqlx::Error> {
+        sqlx::query_as::<_, User>(
+            r#"
+            INSERT INTO users (
+                username,
+                password_hash,
+                role
+            )
+            VALUES ($1, $2, 'ADMIN')
+            RETURNING
+                id,
+                username,
+                password_hash,
+                role,
+                created_at
+            "#,
+        )
+        .bind(username)
+        .bind(password_hash)
+        .fetch_one(&self.pool)
+        .await
+    }
+
+
     /*
      * Cerca un utente tramite username.
      */

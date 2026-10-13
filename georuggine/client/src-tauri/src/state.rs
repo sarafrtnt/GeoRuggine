@@ -158,6 +158,9 @@ pub struct AppState {
     pub tracking_task:
         Arc<Mutex<Option<JoinHandle<()>>>>,
 
+    pub message_task:
+    Arc<Mutex<Option<JoinHandle<()>>>>,
+
     pub client_instance_id:
         String,
 }
@@ -183,6 +186,11 @@ impl AppState {
                 ),
 
             tracking_task:
+                Arc::new(
+                    Mutex::new(None)
+                ),
+
+            message_task:
                 Arc::new(
                     Mutex::new(None)
                 ),
