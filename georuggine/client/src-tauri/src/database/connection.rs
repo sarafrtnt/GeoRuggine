@@ -970,3 +970,106 @@ impl LocalDatabase {
         Ok(())
     }
 }
+
+/*
+ * CACHE PERSISTENTE DEI CONDUCENTI
+ *
+ * Utilizzata soltanto dagli account ADMIN.
+ * Le liste vengono separate per username per
+ * evitare di condividere dati tra account diversi.
+ */
+
+#[derive(
+    Debug,
+    Clone,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+pub struct CachedDriver {
+    pub user_id: String,
+    pub username: String,
+}
+
+
+impl LocalDatabase {
+    fn drivers_cache_key(username: &str) -> Vec<u8> {
+        format!("drivers:{}", username).into_bytes()
+    }
+
+
+    /*
+     * Salva l'ultima lista di conducenti
+     * ottenuta con successo dal server.
+     *
+     * Anche una lista vuota è valida:
+     * significa che non ci sono DRIVER registrati.
+     */
+    pub fn save_drivers(
+        &self,
+        admin_username: &str,
+        drivers: &[CachedDriver],
+    ) -> Result<(), String> {
+        let serialized =
+            serde_json::to_vec(drivers).map_err(|error| {
+                format!(
+                    "Impossibile serializzare la lista conducenti: {}",
+                    error
+                )
+            })?;
+
+        let key = Self::drivers_cache_key(admin_username);
+
+        self.db
+            .insert(key, serialized)
+            .map_err(|error| {
+                format!(
+                    "Impossibile salvare la cache conducenti: {}",
+                    error
+                )
+            })?;
+
+        self.db.flush().map_err(|error| {
+            format!(
+                "Impossibile sincronizzare la cache conducenti: {}",
+                error
+            )
+        })?;
+
+        Ok(())
+    }
+
+
+    /*
+     * Recupera l'ultima lista salvata in Sled.
+     *
+     * None     = nessuna lista mai salvata;
+     * Some([]) = lista salvata ma senza conducenti;
+     * Some(v)  = conducenti memorizzati.
+     */
+    pub fn load_drivers(
+        &self,
+        admin_username: &str,
+    ) -> Result<Option<Vec<CachedDriver>>, String> {
+        let key = Self::drivers_cache_key(admin_username);
+
+        let Some(value) = self.db.get(key).map_err(|error| {
+            format!(
+                "Impossibile leggere la cache conducenti: {}",
+                error
+            )
+        })? else {
+            return Ok(None);
+        };
+
+        let drivers: Vec<CachedDriver> =
+            serde_json::from_slice(value.as_ref())
+                .map_err(|error| {
+                    format!(
+                        "Cache conducenti non valida: {}",
+                        error
+                    )
+                })?;
+
+        Ok(Some(drivers))
+    }
+}

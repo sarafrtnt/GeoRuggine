@@ -1,96 +1,313 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
-import MessagePanel from "../components/MessagePanel";
 
-// Verifica validità UUID
-function isValidUuid(value) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-}
+import { getDrivers } from "../api/driversApi";
+
+import {
+  useServerConnection
+} from "../context/ServerConnectionContext";
+
 
 function AdminDashboard() {
+  const { online } = useServerConnection();
+
+  const [drivers, setDrivers] = useState([]);
+  const [loadingDrivers, setLoadingDrivers] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [driversLoaded, setDriversLoaded] = useState(false);
+
   const [userIdInput, setUserIdInput] = useState("");
   const [selectedUserId, setSelectedUserId] = useState(null);
+
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+
+
+  /*
+   * Recupera l'elenco tramite Tauri.
+   *
+   * La command get_drivers gestisce:
+   * - recupero online tramite gRPC;
+   * - cache Sled quando il server non è raggiungibile.
+   *
+   * Non blocchiamo più la richiesta quando siamo offline.
+   */
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadDrivers() {
+      setLoadingDrivers(true);
+      setLoadError("");
+
+      try {
+        const result = await getDrivers();
+
+        if (cancelled) {
+          return;
+        }
+
+        const list = Array.isArray(result)
+          ? result
+          : result?.drivers ?? [];
+
+        setDrivers(list);
+        setDriversLoaded(true);
+
+        setUserIdInput(currentId =>
+          list.some(driver => driver.user_id === currentId)
+            ? currentId
+            : ""
+        );
+
+        setSelectedUserId(currentId =>
+          list.some(driver => driver.user_id === currentId)
+            ? currentId
+            : null
+        );
+
+      } catch (err) {
+        if (cancelled) {
+          return;
+        }
+
+        /*
+         * Se abbiamo già una lista caricata in memoria,
+         * la conserviamo anche quando il refresh fallisce.
+         */
+        setLoadError(
+          typeof err === "string"
+            ? err
+            : err?.message ??
+              "Impossibile caricare i conducenti."
+        );
+
+      } finally {
+        if (!cancelled) {
+          setLoadingDrivers(false);
+        }
+      }
+    }
+
+    loadDrivers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [online, reloadKey]);
+
+
+  const selectedDriver = drivers.find(
+    driver => driver.user_id === selectedUserId
+  );
+
 
   function handleSelectUser(event) {
     event.preventDefault();
     setError("");
 
-    const userId = userIdInput.trim();
-
-    if (!userId) {
-      setError("Inserisci l'UUID dell'utente.");
+    if (!online) {
+      setError(
+        "Sei offline. Per recuperare nuove statistiche è necessaria la connessione."
+      );
       return;
     }
 
-    if (!isValidUuid(userId)) {
-      setError("Inserisci un UUID valido.");
+    if (
+      !drivers.some(
+        driver => driver.user_id === userIdInput
+      )
+    ) {
+      setError("Seleziona un conducente valido.");
       return;
     }
-    // Nota: il server rimane responsabile dell'autorizzazione
-    
-    setSelectedUserId(userId);
+
+    setSelectedUserId(userIdInput);
   }
+
+
+  const showLoadError =
+    Boolean(loadError) && !driversLoaded;
+
+  const showRefreshWarning =
+    Boolean(loadError) && driversLoaded && online;
+
 
   return (
     <DashboardLayout
       title="Dashboard amministratore"
       role="ADMIN"
     >
-      <section className="dashboard-card">
-        <h2>Statistiche utenti</h2>
 
-        <p>
-          Seleziona un utente per consultarne le statistiche.
-        </p>
+      <section className="dashboard-card admin-stats-selection">
+
+        <div className="admin-selection-heading">
+          <div>
+            <p className="admin-section-eyebrow">
+              GESTIONE CONDUCENTI
+            </p>
+
+            <h2>Statistiche utenti</h2>
+
+            <p className="admin-selection-description">
+              Seleziona un conducente per consultarne
+              le statistiche di viaggio.
+            </p>
+          </div>
+
+          <span className="admin-drivers-count">
+            {drivers.length} conducenti
+          </span>
+        </div>
+
 
         <form
-          className="admin-user-form"
+          className="admin-driver-form"
           onSubmit={handleSelectUser}
         >
-          <label htmlFor="userId">
-            UUID utente
-          </label>
 
-          <input
-            id="userId"
-            type="text"
-            value={userIdInput}
-            onChange={(event) =>
-              setUserIdInput(event.target.value)
+          <div className="admin-driver-field">
+            <label htmlFor="driverId">
+              Conducente
+            </label>
+
+            <select
+              id="driverId"
+              value={userIdInput}
+              onChange={event => {
+                setUserIdInput(event.target.value);
+                setError("");
+              }}
+              disabled={
+                loadingDrivers ||
+                !online ||
+                drivers.length === 0
+              }
+              required
+            >
+              <option value="">
+                {loadingDrivers
+                  ? "Caricamento conducenti..."
+                  : drivers.length === 0
+                    ? "Nessun conducente disponibile"
+                    : "Seleziona un conducente"}
+              </option>
+
+              {drivers.map(driver => (
+                <option
+                  key={driver.user_id}
+                  value={driver.user_id}
+                >
+                  {driver.username}
+                </option>
+              ))}
+            </select>
+          </div>
+
+
+          <button
+            type="submit"
+            className="admin-view-stats-button"
+            disabled={
+              loadingDrivers ||
+              !online ||
+              !userIdInput
             }
-            placeholder="Inserisci UUID"
-            required
-          />
-
-          <button type="submit">
+          >
             Visualizza statistiche
           </button>
+
         </form>
+
+
+        {!online && driversLoaded && (
+          <p
+            className="admin-offline-notice"
+            role="status"
+          >
+            Sei offline. Elenco conducenti disponibile
+            dai dati salvati, se presenti.
+            Le nuove statistiche richiedono la connessione.
+          </p>
+        )}
+
+
+        {showLoadError && (
+          <div
+            className="admin-selection-feedback"
+            role="status"
+          >
+            <p className="admin-offline-notice">
+              {loadError}
+            </p>
+
+            {online && (
+              <button
+                type="button"
+                className="admin-retry-button"
+                onClick={() =>
+                  setReloadKey(key => key + 1)
+                }
+              >
+                Riprova
+              </button>
+            )}
+          </div>
+        )}
+
+
+        {showRefreshWarning && (
+          <p
+            className="admin-offline-notice"
+            role="status"
+          >
+            Impossibile aggiornare l'elenco.
+            Sono ancora disponibili i conducenti
+            caricati in precedenza.
+          </p>
+        )}
+
 
         {error && (
           <p className="auth-error" role="alert">
             {error}
           </p>
         )}
+
       </section>
 
-      {selectedUserId && (
-        <>
-          <p className="admin-selected-user">
-            Utente selezionato: {selectedUserId}
-          </p>
 
-          <StatsPanel userId={selectedUserId}/>
-        </>
+      {selectedDriver && (
+        <div className="admin-results">
+
+          <div className="admin-selected-driver">
+            <span className="admin-selected-avatar">
+              {selectedDriver.username
+                .charAt(0)
+                .toUpperCase()}
+            </span>
+
+            <div>
+              <span className="admin-selected-label">
+                Statistiche del conducente
+              </span>
+
+              <strong>
+                {selectedDriver.username}
+              </strong>
+            </div>
+          </div>
+
+          <StatsPanel userId={selectedDriver.user_id} />
+
+        </div>
       )}
 
-      <MessagePanel />
-      
     </DashboardLayout>
   );
 }
+
 
 export default AdminDashboard;

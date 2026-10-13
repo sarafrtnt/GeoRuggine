@@ -35,6 +35,8 @@ use commands::stats::{
     get_user_stats,
 };
 
+use commands::drivers::get_drivers;
+
 use commands::message::{
     get_cached_message_history,
     get_message_history,
@@ -107,6 +109,7 @@ pub fn run() {
                 get_session,
                 get_my_stats,
                 get_user_stats,
+                get_drivers,
                 get_cached_message_history,
                 get_message_history,
                 send_message_to_server,

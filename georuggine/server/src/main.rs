@@ -167,7 +167,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(
             MessageService::new(
                 message_repository,
-                user_repository
+                user_repository.clone()
             )
         );
 
@@ -350,6 +350,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         GeoRuggineController::new(
             state,
             auth_service,
+            user_repository,
             trip_service,
             tracking_service,
             stats_service,

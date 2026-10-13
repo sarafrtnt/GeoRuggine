@@ -52,6 +52,19 @@ service GeoRuggineService {
 
 
     // ------------------------------------------------
+    // GESTIONE CONDUCENTI (ADMIN)
+    // ------------------------------------------------
+
+    /*
+     * Restituisce l'elenco degli utenti DRIVER.
+     * Il server verifica tramite JWT che il
+     * richiedente abbia ruolo ADMIN.
+     */
+    rpc GetDrivers(GetDriversRequest)
+        returns (GetDriversResponse);
+
+
+    // ------------------------------------------------
     // MESSAGGISTICA
     // ------------------------------------------------
 
@@ -303,6 +316,35 @@ message StatsResponse {
     uint64 pause_duration_secs = 6;
 
     repeated TrajectoryPoint trajectory = 7;
+}
+
+
+// ====================================================
+// GESTIONE CONDUCENTI (ADMIN)
+// ====================================================
+
+/*
+ * Non sono necessari parametri: identità e ruolo
+ * del richiedente vengono ricavati dal JWT.
+ */
+message GetDriversRequest {
+}
+
+
+/*
+ * Dati minimi da mostrare nell'interfaccia ADMIN.
+ * Non vengono esposte password o altri dati sensibili.
+ */
+message DriverInfo {
+    string user_id = 1;
+    string username = 2;
+}
+
+
+message GetDriversResponse {
+    bool success = 1;
+    string message = 2;
+    repeated DriverInfo drivers = 3;
 }
 
 

@@ -9,7 +9,6 @@ import {
 
 import DashboardLayout from "../components/DashboardLayout";
 import StatsPanel from "../components/StatsPanel";
-import MessagePanel from "../components/MessagePanel";
 import TrajectoryPanel from "../components/TrajectoryPanel";
 
 import {
@@ -702,108 +701,135 @@ function DriverDashboard() {
       role="DRIVER"
     >
 
-      <section className="dashboard-card">
+      <section className="dashboard-card trip-overview-card">
 
-        <h2>
-          Viaggio corrente
-        </h2>
+        <div className="trip-overview-header">
 
+          <div>
 
-        <p>
-          {
-            tripActive
-              ? "Viaggio in corso"
-              : "Nessun viaggio attivo"
-          }
-        </p>
+            <p className="trip-overview-label">
+              Viaggio corrente
+            </p>
 
+            <div className="trip-overview-title-row">
 
-        <div className="trip-actions">
-
-          <button
-            type="button"
-            onClick={
-              handleStartTrip
-            }
-            disabled={
-              tripActive
-              || loading
-            }
-          >
-            {
-              loading
-              && !tripActive
-                ? "Avvio..."
-                : "Avvia viaggio"
-            }
-          </button>
+              <h2>
+                {
+                  tripActive
+                    ? "Viaggio in corso"
+                    : "Nessun viaggio attivo"
+                }
+              </h2>
 
 
-          <button
-            type="button"
-            onClick={
-              handleEndTrip
-            }
-            disabled={
-              !tripActive
-              || loading
-            }
-          >
-            {
-              loading
-              && tripActive
-                ? "Terminazione..."
-                : "Termina viaggio"
-            }
-          </button>
+              <span
+                className={
+                  `trip-status-badge trip-status-${status.toLowerCase()}`
+                }
+              >
+                {status}
+              </span>
+
+            </div>
+
+          </div>
+
+
+          <div className="trip-actions">
+
+            <button
+              type="button"
+              onClick={
+                handleStartTrip
+              }
+              disabled={
+                tripActive
+                || loading
+              }
+            >
+              {
+                loading
+                && !tripActive
+                  ? "Avvio..."
+                  : "Avvia viaggio"
+              }
+            </button>
+
+
+            <button
+              type="button"
+              onClick={
+                handleEndTrip
+              }
+              disabled={
+                !tripActive
+                || loading
+              }
+            >
+              {
+                loading
+                && tripActive
+                  ? "Terminazione..."
+                  : "Termina viaggio"
+              }
+            </button>
+
+          </div>
 
         </div>
 
 
         {
-          error
+          tripActive
           && (
-            <p className="form-error">
-              {error}
-            </p>
+            <div className="trip-overview-details">
+
+              <div className="trip-detail">
+
+                <span className="trip-detail-label">
+                  Ultima posizione
+                </span>
+
+                <strong>
+                  {
+                    position
+                      ? `${position.latitude.toFixed(6)}, ${position.longitude.toFixed(6)}`
+                      : "Non disponibile"
+                  }
+                </strong>
+
+              </div>
+
+
+              <div className="trip-detail">
+
+                <span className="trip-detail-label">
+                  Posizioni memorizzate
+                </span>
+
+                <strong>
+                  {trajectory.length}
+                </strong>
+
+              </div>
+
+            </div>
           )
         }
 
-      </section>
 
+        {
+          error
+          && (
+            <div className="trip-feedback">
 
-      <section className="dashboard-grid">
+              <p className="form-error">
+                {error}
+              </p>
 
-        <div className="dashboard-card">
-
-          <p className="dashboard-stat-label">
-            Stato corrente
-          </p>
-
-
-          <p className="dashboard-stat-value">
-            {status}
-          </p>
-
-        </div>
-
-
-        <div className="dashboard-card">
-
-          <p className="dashboard-stat-label">
-            Ultima posizione
-          </p>
-
-
-          <p className="dashboard-stat-value">
-            {
-              position
-                ? `${position.latitude.toFixed(6)}, ${position.longitude.toFixed(6)}`
-                : "Non disponibile"
-            }
-          </p>
-
-        </div>
+            </div>
+          )
+        }
 
       </section>
 
@@ -827,7 +853,7 @@ function DriverDashboard() {
       />
 
 
-      <MessagePanel />
+      
 
     </DashboardLayout>
   );

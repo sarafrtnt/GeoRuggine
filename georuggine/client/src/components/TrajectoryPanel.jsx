@@ -2,16 +2,36 @@
 
 function TrajectoryPanel({ trajectory }) {
 
+  const pointCount =
+    trajectory?.length ?? 0;
+
+
   // Se la traiettoria è vuota, non ci sono posizioni da visualizzare
-  if (!trajectory || trajectory.length === 0) {
+  if (pointCount === 0) {
     return (
       <section className="stats-panel">
 
-        <h2>
-          Traiettoria viaggio corrente
-        </h2>
+        <div className="trajectory-header">
 
-        <p>
+          <div>
+            <p className="trajectory-eyebrow">
+              Percorso
+            </p>
+
+            <h2>
+              Traiettoria viaggio corrente
+            </h2>
+          </div>
+
+
+          <span className="trajectory-count">
+            0 punti
+          </span>
+
+        </div>
+
+
+        <p className="trajectory-empty">
           Nessuna posizione disponibile per il viaggio corrente.
         </p>
 
@@ -31,9 +51,30 @@ function TrajectoryPanel({ trajectory }) {
   return (
     <section className="stats-panel">
 
-      <h2>
-        Traiettoria viaggio corrente
-      </h2>
+      <div className="trajectory-header">
+
+        <div>
+
+          <p className="trajectory-eyebrow">
+            Percorso
+          </p>
+
+          <h2>
+            Traiettoria viaggio corrente
+          </h2>
+
+        </div>
+
+
+        <span className="trajectory-count">
+          {
+            pointCount === 1
+              ? "1 punto"
+              : `${pointCount} punti`
+          }
+        </span>
+
+      </div>
 
 
       <div className="trajectory-table-wrapper">

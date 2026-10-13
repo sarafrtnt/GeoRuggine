@@ -31,12 +31,16 @@ use proto::georuggine::{
     UserStatsRequest,
     GetActiveTripRequest,
     GetActiveTripResponse,
+    GetDriversRequest,
+    GetDriversResponse,
+    DriverInfo,
 };
 
 use super::message_controller::MessageStream;
 
 use crate::{
     domain::state::ServerState,
+    repositories::user_repository::UserRepository,
     services::{
         auth_service::{
             AuthService,
@@ -56,6 +60,8 @@ pub struct GeoRuggineController {
 
     pub auth_service: Arc<AuthService>,
 
+    pub user_repository: UserRepository,
+
     pub trip_service: Arc<TripService>,
 
     pub tracking_service: Arc<TrackingService>,
@@ -70,6 +76,7 @@ impl GeoRuggineController {
     pub fn new(
         state: Arc<Mutex<ServerState>>,
         auth_service: Arc<AuthService>,
+        user_repository: UserRepository,
         trip_service: Arc<TripService>,
         tracking_service: Arc<TrackingService>,
         stats_service: Arc<StatsService>,
@@ -78,6 +85,7 @@ impl GeoRuggineController {
         Self {
             state,
             auth_service,
+            user_repository,
             trip_service,
             tracking_service,
             stats_service,
@@ -316,6 +324,40 @@ impl GeoRuggineService for GeoRuggineController {
             request
         )
         .await
+    }
+
+
+    /*
+     * Elenco conducenti registrati, accessibile
+     * esclusivamente agli utenti ADMIN autenticati.
+     */
+    async fn get_drivers(
+        &self,
+        request: Request<GetDriversRequest>,
+    ) -> Result<Response<GetDriversResponse>, Status> {
+        self.require_admin(&request)?;
+
+        let drivers = self.user_repository
+            .get_drivers()
+            .await
+            .map_err(|error| {
+                eprintln!("Errore recupero conducenti: {}", error);
+                Status::internal("Impossibile recuperare i conducenti")
+            })?;
+
+        let drivers = drivers
+            .into_iter()
+            .map(|driver| DriverInfo {
+                user_id: driver.id.to_string(),
+                username: driver.username,
+            })
+            .collect();
+
+        Ok(Response::new(GetDriversResponse {
+            success: true,
+            message: "Elenco conducenti recuperato".to_string(),
+            drivers,
+        }))
     }
 
 
