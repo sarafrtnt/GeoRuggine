@@ -1,3 +1,4 @@
+
 mod commands;
 mod database;
 mod network;
@@ -21,6 +22,11 @@ use commands::trip::{
     start_trip,
     recover_trip,
     end_trip,
+};
+
+use commands::trip_history::{
+    get_my_trip_history,
+    get_my_trip_details,
 };
 
 use database::connection::LocalDatabase;
@@ -54,13 +60,11 @@ pub fn run() {
 
     use tauri::Manager;
 
-
     let start_position =
         Coordinate::new(
             45.0703,
             7.6869,
         );
-
 
     let mut builder =
         tauri::Builder::default();
@@ -103,6 +107,8 @@ pub fn run() {
                 start_trip,
                 recover_trip,
                 end_trip,
+                get_my_trip_history,
+                get_my_trip_details,
                 get_client_state,
                 get_cached_current_trip,
                 get_server_connection_state,
@@ -125,7 +131,6 @@ pub fn run() {
                     app.path()
                         .app_data_dir()?;
 
-
                 let database =
                     LocalDatabase::open(
                         &app_data_dir
@@ -136,7 +141,6 @@ pub fn run() {
                         )
                     })?;
 
-
                 let client_instance_id =
                     database
                         .load_or_create_client_instance_id()
@@ -146,7 +150,6 @@ pub fn run() {
                             )
                         })?;
 
-
                 app.manage(
                     AppState::new(
                         start_position,
@@ -154,7 +157,6 @@ pub fn run() {
                         database,
                     )
                 );
-
 
                 if cfg!(
                     debug_assertions
@@ -167,7 +169,6 @@ pub fn run() {
                             .build(),
                     )?;
                 }
-
 
                 Ok(())
             }

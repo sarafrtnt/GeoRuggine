@@ -1,4 +1,3 @@
-// Componente riutilizzabile per Driver e Admin Dashboard
 
 import {
   Link,
@@ -6,13 +5,9 @@ import {
   useNavigate
 } from "react-router-dom";
 
-import {
-  useState
-} from "react";
+import { useState } from "react";
 
-import {
-  useAuth
-} from "../context/AuthContext";
+import { useAuth } from "../context/AuthContext";
 
 import {
   useServerConnection
@@ -26,80 +21,69 @@ function DashboardLayout({
   role,
   children
 }) {
-
-  const navigate =
-    useNavigate();
-
+  const navigate = useNavigate();
 
   const {
     session,
     logout
-  } =
-    useAuth();
-
+  } = useAuth();
 
   const {
     connected,
     online
-  } =
-    useServerConnection();
-
+  } = useServerConnection();
 
   const [loggingOut, setLoggingOut] =
     useState(false);
 
-
   const [logoutError, setLogoutError] =
     useState("");
 
-
   const normalizedRole =
     role?.toUpperCase();
-
 
   const dashboardPath =
     normalizedRole === "ADMIN"
       ? "/admin"
       : "/driver";
 
-
   const messagesPath =
     normalizedRole === "ADMIN"
       ? "/admin/messages"
       : "/driver/messages";
 
+  const tripsPath = "/driver/trips";
+
 
   async function handleLogout() {
-
     setLogoutError("");
-
     setLoggingOut(true);
 
-
     try {
-
       await logout();
 
-      navigate(
-        "/login",
-        {
-          replace: true
-        }
-      );
-
+      navigate("/login", {
+        replace: true
+      });
     } catch (err) {
-
       setLogoutError(
         typeof err === "string"
           ? err
           : err?.message
             ?? "Errore durante il logout."
       );
-
     } finally {
-
       setLoggingOut(false);
     }
+  }
+
+
+  function navLinkClass({ isActive }) {
+    return `dashboard-nav-link ${
+      isActive
+        ? "dashboard-nav-link-active"
+        : ""
+    }`;
   }
 
 
@@ -132,29 +116,25 @@ function DashboardLayout({
             <NavLink
               to={dashboardPath}
               end
-              className={
-                ({ isActive }) =>
-                  `dashboard-nav-link ${
-                    isActive
-                      ? "dashboard-nav-link-active"
-                      : ""
-                  }`
-              }
+              className={navLinkClass}
             >
               Dashboard
             </NavLink>
 
 
+            {normalizedRole === "DRIVER" && (
+              <NavLink
+                to={tripsPath}
+                className={navLinkClass}
+              >
+                Viaggi
+              </NavLink>
+            )}
+
+
             <NavLink
               to={messagesPath}
-              className={
-                ({ isActive }) =>
-                  `dashboard-nav-link ${
-                    isActive
-                      ? "dashboard-nav-link-active"
-                      : ""
-                  }`
-              }
+              className={navLinkClass}
             >
               Messaggi
             </NavLink>
@@ -167,45 +147,35 @@ function DashboardLayout({
         <div className="dashboard-header-right">
 
           <div
-            className={
-              `connection-badge ${
-                online
-                  ? "connection-badge-online"
-                  : "connection-badge-offline"
-              }`
-            }
+            className={`connection-badge ${
+              online
+                ? "connection-badge-online"
+                : "connection-badge-offline"
+            }`}
           >
             <span className="connection-dot" />
 
-            {
-              connected === null
-                ? "Connessione..."
-                : online
-                  ? "Online"
-                  : "Offline"
-            }
+            {connected === null
+              ? "Connessione..."
+              : online
+                ? "Online"
+                : "Offline"}
           </div>
 
 
           <div className="dashboard-user">
 
             <div className="dashboard-user-avatar">
-              {
-                session?.username
-                  ?.charAt(0)
-                  ?.toUpperCase()
-                || "U"
-              }
+              {session?.username
+                ?.charAt(0)
+                ?.toUpperCase() || "U"}
             </div>
 
 
             <div className="dashboard-user-info">
 
               <span className="dashboard-username">
-                {
-                  session?.username
-                  || "Utente"
-                }
+                {session?.username || "Utente"}
               </span>
 
               <span className="dashboard-role">
@@ -223,11 +193,9 @@ function DashboardLayout({
             onClick={handleLogout}
             disabled={loggingOut}
           >
-            {
-              loggingOut
-                ? "Disconnessione..."
-                : "Logout"
-            }
+            {loggingOut
+              ? "Disconnessione..."
+              : "Logout"}
           </button>
 
         </div>
@@ -235,41 +203,31 @@ function DashboardLayout({
       </header>
 
 
-      {
-        logoutError
-        && (
-          <div className="dashboard-global-error">
-
-            <p
-              className="form-error"
-              role="alert"
-            >
-              {logoutError}
-            </p>
-
-          </div>
-        )
-      }
+      {logoutError && (
+        <div className="dashboard-global-error">
+          <p
+            className="form-error"
+            role="alert"
+          >
+            {logoutError}
+          </p>
+        </div>
+      )}
 
 
       <main className="dashboard-main">
 
         <div className="dashboard-page-header">
-
           <div>
 
             <p className="dashboard-page-eyebrow">
               GeoRuggine
             </p>
 
-            <h1>
-              {title}
-            </h1>
+            <h1>{title}</h1>
 
           </div>
-
         </div>
-
 
         {children}
 

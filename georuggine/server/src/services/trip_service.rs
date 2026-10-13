@@ -1,3 +1,4 @@
+
 use uuid::Uuid;
 
 use crate::{
@@ -5,10 +6,12 @@ use crate::{
     repositories::trip_repository::TripRepository,
 };
 
+
 #[derive(Clone)]
 pub struct TripService {
     trip_repository: TripRepository,
 }
+
 
 impl TripService {
     pub fn new(
@@ -19,57 +22,40 @@ impl TripService {
         }
     }
 
+
     /*
-     * Cerca l'eventuale trip ancora attivo
-     * per l'utente indicato.
-     *
-     * Questo metodo permette di recuperare
-     * un trip persistito nel database anche
-     * dopo un riavvio del server.
+     * Recupera l'eventuale viaggio ancora
+     * attivo per l'utente.
      */
     pub async fn get_active_trip(
         &self,
         user_id: Uuid,
     ) -> Result<Option<Trip>, sqlx::Error> {
         self.trip_repository
-            .find_active_by_user(
-                user_id
-            )
+            .find_active_by_user(user_id)
             .await
     }
 
+
     /*
-     * Crea un nuovo trip per l'utente indicato.
+     * Crea un nuovo viaggio.
      *
-     * La verifica dell'eventuale trip già attivo
-     * viene effettuata prima tramite il database
-     * dal controller.
-     *
-     * PostgreSQL mantiene comunque una seconda
-     * protezione tramite l'indice UNIQUE parziale
-     * sul trip aperto.
+     * La protezione contro viaggi aperti
+     * duplicati rimane nel database.
      */
     pub async fn start_trip(
         &self,
         user_id: Uuid,
     ) -> Result<Option<Trip>, sqlx::Error> {
         self.trip_repository
-            .create_trip(
-                user_id
-            )
+            .create_trip(user_id)
             .await
     }
 
+
     /*
-     * Termina un trip.
-     *
-     * Il trip viene chiuso soltanto se appartiene
-     * all'utente indicato.
-     *
-     * Restituisce:
-     * - Some(trip) se il trip è stato chiuso correttamente;
-     * - None se non esiste, appartiene a un altro utente
-     *   oppure era già stato terminato.
+     * Termina un viaggio di proprietà
+     * dell'utente indicato.
      */
     pub async fn end_trip(
         &self,
@@ -77,7 +63,62 @@ impl TripService {
         user_id: Uuid,
     ) -> Result<Option<Trip>, sqlx::Error> {
         self.trip_repository
-            .end_trip(
+            .end_trip(trip_id, user_id)
+            .await
+    }
+
+
+    /*
+     * STORICO - ELENCO
+     *
+     * Recupera i viaggi conclusi con
+     * una paginazione limitata.
+     */
+    pub async fn get_completed_trips(
+        &self,
+        user_id: Uuid,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Trip>, sqlx::Error> {
+        self.trip_repository
+            .find_completed_by_user(
+                user_id,
+                limit,
+                offset,
+            )
+            .await
+    }
+
+
+    /*
+     * STORICO - CONTEGGIO
+     *
+     * Restituisce il numero totale
+     * di viaggi conclusi dell'utente.
+     */
+    pub async fn count_completed_trips(
+        &self,
+        user_id: Uuid,
+    ) -> Result<i64, sqlx::Error> {
+        self.trip_repository
+            .count_completed_by_user(user_id)
+            .await
+    }
+
+
+    /*
+     * STORICO - DETTAGLIO
+     *
+     * Restituisce un viaggio concluso soltanto
+     * se appartiene all'utente indicato.
+     */
+    pub async fn get_completed_trip(
+        &self,
+        trip_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Trip>, sqlx::Error> {
+        self.trip_repository
+            .find_completed_by_id_and_user(
                 trip_id,
                 user_id,
             )

@@ -1,3 +1,4 @@
+
 import {
   Navigate,
   Route,
@@ -6,25 +7,21 @@ import {
 
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+
 import DriverDashboard from "./pages/DriverDashboard";
 import DriverMessages from "./pages/DriverMessages";
+import DriverTrips from "./pages/DriverTrips";
+
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminMessages from "./pages/AdminMessages";
+
 import ProtectedRoute from "./components/ProtectedRoute";
 
-import {
-  useAuth
-} from "./context/AuthContext";
+import { useAuth } from "./context/AuthContext";
 
 
 function InitialRoute() {
-
-  const {
-    session,
-    loading
-  } =
-    useAuth();
-
+  const { session, loading } = useAuth();
 
   if (loading) {
     return (
@@ -34,131 +31,98 @@ function InitialRoute() {
     );
   }
 
-
   if (!session?.authenticated) {
     return (
-      <Navigate
-        to="/login"
-        replace
-      />
+      <Navigate to="/login" replace />
     );
   }
-
 
   if (session.role === "ADMIN") {
     return (
-      <Navigate
-        to="/admin"
-        replace
-      />
+      <Navigate to="/admin" replace />
     );
   }
-
 
   if (session.role === "DRIVER") {
     return (
-      <Navigate
-        to="/driver"
-        replace
-      />
+      <Navigate to="/driver" replace />
     );
   }
 
-
   return (
-    <Navigate
-      to="/login"
-      replace
-    />
+    <Navigate to="/login" replace />
   );
 }
 
 
 function App() {
-
   return (
     <Routes>
 
       <Route
         path="/"
-        element={
-          <InitialRoute />
-        }
+        element={<InitialRoute />}
       />
-
 
       <Route
         path="/login"
-        element={
-          <Login />
-        }
+        element={<Login />}
       />
-
 
       <Route
         path="/register"
-        element={
-          <Register />
-        }
+        element={<Register />}
       />
-
 
       <Route
         path="/driver"
         element={
-          <ProtectedRoute
-            allowedRole="DRIVER"
-          >
+          <ProtectedRoute allowedRole="DRIVER">
             <DriverDashboard />
           </ProtectedRoute>
         }
       />
 
+      <Route
+        path="/driver/trips"
+        element={
+          <ProtectedRoute allowedRole="DRIVER">
+            <DriverTrips />
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         path="/driver/messages"
         element={
-          <ProtectedRoute
-            allowedRole="DRIVER"
-          >
+          <ProtectedRoute allowedRole="DRIVER">
             <DriverMessages />
           </ProtectedRoute>
         }
       />
 
-
       <Route
         path="/admin"
         element={
-          <ProtectedRoute
-            allowedRole="ADMIN"
-          >
+          <ProtectedRoute allowedRole="ADMIN">
             <AdminDashboard />
           </ProtectedRoute>
         }
       />
 
-
       <Route
         path="/admin/messages"
         element={
-          <ProtectedRoute
-            allowedRole="ADMIN"
-          >
+          <ProtectedRoute allowedRole="ADMIN">
             <AdminMessages />
           </ProtectedRoute>
         }
       />
 
-
-      {/* Si può optare per una pagina NotFound */}
       <Route
         path="*"
         element={
-          <Navigate
-            to="/"
-            replace
-          />
+          <Navigate to="/" replace />
         }
       />
 
