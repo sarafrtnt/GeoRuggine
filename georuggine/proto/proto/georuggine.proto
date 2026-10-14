@@ -1,12 +1,11 @@
+
 syntax = "proto3";
 
 package georuggine;
 
 service GeoRuggineService {
 
-    // ------------------------------------------------
     // AUTENTICAZIONE
-    // ------------------------------------------------
 
     rpc Register(RegisterRequest)
         returns (RegisterResponse);
@@ -15,21 +14,11 @@ service GeoRuggineService {
         returns (LoginResponse);
 
 
-    // ------------------------------------------------
     // TRIP / TRACKING
-    // ------------------------------------------------
 
     rpc StartTrip(StartTripRequest)
         returns (StartTripResponse);
 
-    /*
-     * Recupera l'eventuale trip ancora attivo
-     * dell'utente autenticato.
-     *
-     * Questa RPC non crea un nuovo viaggio.
-     * Serve al client per ricostruire il proprio
-     * stato dopo un riavvio o una riconnessione.
-     */
     rpc GetActiveTrip(GetActiveTripRequest)
         returns (GetActiveTripResponse);
 
@@ -40,9 +29,16 @@ service GeoRuggineService {
         returns (Ack);
 
 
-    // ------------------------------------------------
+    // STORICO VIAGGI DRIVER
+
+    rpc GetMyTripHistory(GetMyTripHistoryRequest)
+        returns (GetMyTripHistoryResponse);
+
+    rpc GetMyTripDetails(GetMyTripDetailsRequest)
+        returns (GetMyTripDetailsResponse);
+
+
     // STATISTICHE
-    // ------------------------------------------------
 
     rpc GetMyStats(StatsRequest)
         returns (StatsResponse);
@@ -51,77 +47,37 @@ service GeoRuggineService {
         returns (StatsResponse);
 
 
-    // ------------------------------------------------
-    // MESSAGGISTICA
-    // ------------------------------------------------
+    // GESTIONE CONDUCENTI (ADMIN)
 
-    /*
-     * Utente -> server.
-     */
+    rpc GetDrivers(GetDriversRequest)
+        returns (GetDriversResponse);
+
+
+    // MESSAGGISTICA
+
     rpc SendMessageToServer(
         SendMessageToServerRequest
-    )
-        returns (Ack);
+    ) returns (Ack);
 
-
-    /*
-     * Recupera i messaggi destinati
-     * all'utente autenticato:
-     *
-     * - messaggi diretti;
-     * - broadcast.
-     */
     rpc GetMyMessages(
         GetMyMessagesRequest
-    )
-        returns (MessagesResponse);
+    ) returns (MessagesResponse);
 
-
-    /*
-     * Recupera lo storico dei messaggi
-     * inviati dagli utenti al server.
-     *
-     * Operazione riservata agli ADMIN.
-     */
     rpc GetMessagesToServer(
         GetMessagesToServerRequest
-    )
-        returns (MessagesResponse);
+    ) returns (MessagesResponse);
 
-
-    /*
-     * Server / futura interfaccia admin
-     * -> singolo utente.
-     */
     rpc SendDirectMessage(
         SendDirectMessageRequest
-    )
-        returns (Ack);
+    ) returns (Ack);
 
-
-    /*
-     * Server / futura interfaccia admin
-     * -> tutti gli utenti.
-     */
     rpc SendBroadcastMessage(
         SendBroadcastMessageRequest
-    )
-        returns (Ack);
+    ) returns (Ack);
 
-
-    /*
-     * Sottoscrizione ai messaggi in tempo reale.
-     *
-     * Il client autenticato mantiene aperto uno stream
-     * e riceve i nuovi messaggi a lui destinati:
-     *
-     * - messaggi diretti;
-     * - broadcast.
-     */
     rpc SubscribeMessages(
         SubscribeMessagesRequest
-    )
-        returns (stream MessageData);
+    ) returns (stream MessageData);
 }
 
 
@@ -134,19 +90,16 @@ message RegisterRequest {
     string password = 2;
 }
 
-
 message RegisterResponse {
     bool success = 1;
     string message = 2;
     string user_id = 3;
 }
 
-
 message LoginRequest {
     string username = 1;
     string password = 2;
 }
-
 
 message LoginResponse {
     string token = 1;
@@ -160,82 +113,108 @@ message LoginResponse {
 message StartTripRequest {
 }
 
-
 message StartTripResponse {
     bool success = 1;
     string message = 2;
     string trip_id = 3;
 }
 
-
 /*
- * L'utente viene identificato tramite il JWT.
- *
- * client_instance_id identifica invece
- * la specifica istanza dell'applicazione client
- * che sta effettuando la richiesta.
+ * Il JWT identifica l'utente.
+ * client_instance_id identifica la specifica
+ * istanza Tauri che sta effettuando la richiesta.
  */
 message GetActiveTripRequest {
     string client_instance_id = 1;
 }
 
-
 /*
- * Risultato della ricerca del trip attivo.
- *
- * active:
- * - true  -> esiste un trip aperto;
- * - false -> non esiste alcun trip aperto.
- *
- * trip_id è valorizzato solamente quando
- * active è true.
- *
- * can_track indica se questa specifica
- * istanza client può produrre coordinate.
+ * active: indica se esiste un viaggio aperto.
+ * can_track: indica se questa istanza può
+ * produrre coordinate per il viaggio.
  */
 message GetActiveTripResponse {
     bool active = 1;
     string trip_id = 2;
     bool can_track = 3;
-
-    /*
-     * Stato autorevole del trip mantenuto
-     * dal server runtime.
-     */
     string status = 4;
-
-    /*
-     * Indica se il server possiede già
-     * una posizione valida per il trip.
-     */
     bool has_position = 5;
-
     double latitude = 6;
     double longitude = 7;
 }
-
 
 message PositionUpdate {
     string trip_id = 1;
     double latitude = 2;
     double longitude = 3;
-
-    /*
-     * Identifica la specifica istanza client
-     * che sta inviando la posizione.
-     */
     string client_instance_id = 4;
 }
-
 
 message EndTripRequest {
     string trip_id = 1;
 }
 
-
 message Ack {
     bool success = 1;
     string message = 2;
+}
+
+
+// ====================================================
+// STORICO VIAGGI DRIVER
+// ====================================================
+
+/*
+ * L'utente viene identificato tramite JWT.
+ *
+ * limit:
+ * - 0 usa il valore predefinito 20;
+ * - massimo 50, imposto dal server.
+ *
+ * offset indica quanti viaggi saltare.
+ */
+message GetMyTripHistoryRequest {
+    uint32 limit = 1;
+    uint64 offset = 2;
+}
+
+/*
+ * Riepilogo di un viaggio concluso.
+ * I timestamp Unix sono espressi in secondi.
+ */
+message TripHistoryItem {
+    string trip_id = 1;
+    int64 start_time = 2;
+    int64 end_time = 3;
+    uint64 duration_secs = 4;
+}
+
+/*
+ * Elenco paginato dei viaggi conclusi.
+ */
+message GetMyTripHistoryResponse {
+    repeated TripHistoryItem trips = 1;
+    uint64 total_count = 2;
+}
+
+/*
+ * Dettaglio di un viaggio concluso.
+ * L'identità dell'utente è ricavata dal JWT.
+ */
+message GetMyTripDetailsRequest {
+    string trip_id = 1;
+}
+
+/*
+ * Contiene il riepilogo del viaggio e le
+ * posizioni effettivamente salvate nel database.
+ *
+ * trajectory può essere vuota se non sono
+ * state registrate posizioni.
+ */
+message GetMyTripDetailsResponse {
+    TripHistoryItem trip = 1;
+    repeated TrajectoryPoint trajectory = 2;
 }
 
 
@@ -250,59 +229,53 @@ enum StatsRange {
     MONTH = 3;
 }
 
-
-/*
- * Statistiche dell'utente autenticato.
- *
- * Lo user_id viene ricavato dal JWT.
- */
 message StatsRequest {
     StatsRange range = 1;
 }
 
-
-/*
- * Statistiche di uno specifico utente.
- */
 message UserStatsRequest {
     string user_id = 1;
     StatsRange range = 2;
 }
 
-
 /*
- * Singola posizione appartenente
- * alla traiettoria.
+ * Punto della traiettoria.
+ * timestamp è Unix in secondi.
  */
 message TrajectoryPoint {
     string trip_id = 1;
-
     double latitude = 2;
     double longitude = 3;
-
-    /*
-     * Timestamp Unix espresso in secondi.
-     */
     int64 timestamp = 4;
 }
 
-
-/*
- * Risultato delle statistiche.
- */
 message StatsResponse {
     bool success = 1;
     string message = 2;
-
     double total_distance_km = 3;
-
     double average_speed_kmh = 4;
-
     uint64 movement_duration_secs = 5;
-
     uint64 pause_duration_secs = 6;
-
     repeated TrajectoryPoint trajectory = 7;
+}
+
+
+// ====================================================
+// GESTIONE CONDUCENTI (ADMIN)
+// ====================================================
+
+message GetDriversRequest {
+}
+
+message DriverInfo {
+    string user_id = 1;
+    string username = 2;
+}
+
+message GetDriversResponse {
+    bool success = 1;
+    string message = 2;
+    repeated DriverInfo drivers = 3;
 }
 
 
@@ -310,94 +283,43 @@ message StatsResponse {
 // MESSAGGISTICA
 // ====================================================
 
-/*
- * Utente autenticato -> server.
- *
- * Il mittente viene ricavato dal JWT,
- * quindi non è necessario inviare user_id.
- */
 message SendMessageToServerRequest {
     string content = 1;
 }
 
-
-/*
- * GetMyMessages non ha bisogno di parametri:
- * lo user_id viene ricavato dal JWT.
- */
 message GetMyMessagesRequest {
 }
 
-
-/*
- * Richiesta per recuperare i messaggi inviati
- * dagli utenti al server.
- *
- * Non richiede parametri perché l'autorizzazione
- * viene verificata tramite il JWT.
- */
 message GetMessagesToServerRequest {
 }
 
-
-/*
- * Richiesta di sottoscrizione ai messaggi in tempo reale.
- * L'identità dell'utente viene ricavata dal JWT.
- */
 message SubscribeMessagesRequest {
 }
 
-
-/*
- * Server / admin -> singolo utente.
- */
 message SendDirectMessageRequest {
     string receiver_id = 1;
     string content = 2;
 }
 
-
-/*
- * Server / admin -> tutti.
- */
 message SendBroadcastMessageRequest {
     string content = 1;
 }
 
-
 /*
- * Rappresentazione protobuf
- * di un messaggio memorizzato nel DB.
- *
- * sender_id e receiver_id possono
- * essere stringhe vuote quando
- * nel database sono NULL.
+ * sender_id e receiver_id sono vuoti
+ * quando i rispettivi valori SQL sono NULL.
  */
 message MessageData {
     string id = 1;
-
     string sender_id = 2;
-
     string receiver_id = 3;
-
     string content = 4;
-
     bool is_broadcast = 5;
-
-    /*
-     * Timestamp Unix in secondi.
-     */
     int64 timestamp = 6;
 }
 
-
-/*
- * Risposta alla richiesta dei messaggi.
- */
 message MessagesResponse {
     bool success = 1;
-
     string message = 2;
-
     repeated MessageData messages = 3;
 }

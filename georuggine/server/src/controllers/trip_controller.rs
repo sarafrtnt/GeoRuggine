@@ -1163,3 +1163,66 @@ impl GeoRuggineController {
         )
     }
 }
+
+/*
+ * STORICO VIAGGI - ELENCO PAGINATO
+ * I metodi sul viaggio corrente non sono modificati.
+ */
+impl GeoRuggineController {
+    pub async fn handle_get_my_trip_history(
+        &self,
+        request: Request<proto::georuggine::GetMyTripHistoryRequest>,
+    ) -> Result<Response<proto::georuggine::GetMyTripHistoryResponse>, Status> {
+        use proto::georuggine::{GetMyTripHistoryResponse, TripHistoryItem};
+
+        let user_id = self.get_user_id_from_request(&request)?;
+        let data = request.into_inner();
+
+        let limit = if data.limit == 0 {
+            20_i64
+        } else {
+            i64::from(data.limit).min(50)
+        };
+
+        let offset = i64::try_from(data.offset)
+            .map_err(|_| Status::invalid_argument("Offset troppo grande"))?;
+
+        let trips = self.trip_service
+            .get_completed_trips(user_id, limit, offset)
+            .await
+            .map_err(|error| {
+                eprintln!("Errore recupero storico viaggi: {}", error);
+                Status::internal("Impossibile recuperare lo storico viaggi")
+            })?;
+
+        let total_count = self.trip_service
+            .count_completed_trips(user_id)
+            .await
+            .map_err(|error| {
+                eprintln!("Errore conteggio viaggi: {}", error);
+                Status::internal("Impossibile contare i viaggi")
+            })?;
+
+        let items = trips
+            .into_iter()
+            .filter_map(|trip| {
+                let end_time = trip.end_time?;
+                let duration_secs = (end_time - trip.start_time)
+                    .num_seconds()
+                    .max(0) as u64;
+
+                Some(TripHistoryItem {
+                    trip_id: trip.id.to_string(),
+                    start_time: trip.start_time.timestamp(),
+                    end_time: end_time.timestamp(),
+                    duration_secs,
+                })
+            })
+            .collect();
+
+        Ok(Response::new(GetMyTripHistoryResponse {
+            trips: items,
+            total_count: total_count.max(0) as u64,
+        }))
+    }
+}

@@ -1,349 +1,865 @@
-import { useEffect, useState } from "react";
+
+import {
+  useEffect,
+  useRef,
+  useState
+} from "react";
+
 import { listen } from "@tauri-apps/api/event";
 
 import {
-    getMessageHistory,
-    sendMessageToServer,
-    sendDirectMessage,
-    sendBroadcastMessage,
+  getCachedMessageHistory,
+  getMessageHistory,
+  sendMessageToServer,
+  sendDirectMessage,
+  sendBroadcastMessage
 } from "../api/messageApi";
+
+import { getDrivers } from "../api/driversApi";
 
 import { useAuth } from "../context/AuthContext";
 
-// Aggiunge un messaggio solo se non è già presente.
-// L'ID univoco permette di evitare duplicati tra storico e streaming.
-function addMessageIfNew(previousMessages, newMessage) {
-    if (previousMessages.some(message => message.id === newMessage.id)) {
-        return previousMessages;
-    }
+import {
+  useServerConnection
+} from "../context/ServerConnectionContext";
 
-    return [...previousMessages, newMessage]
-        .sort((a, b) => a.timestamp - b.timestamp);
+import "../styles/message.css";
+
+
+/*
+ * Inserisce un messaggio evitando duplicati
+ * tra cache, storico e streaming.
+ */
+function addMessageIfNew(previous, incoming) {
+  if (
+    !incoming ||
+    !incoming.id ||
+    previous.some(message => message.id === incoming.id)
+  ) {
+    return previous;
+  }
+
+  return [...previous, incoming].sort((a, b) => {
+    const difference =
+      Number(a.timestamp) - Number(b.timestamp);
+
+    return difference !== 0
+      ? difference
+      : String(a.id).localeCompare(String(b.id));
+  });
 }
 
+
+function mergeMessages(previous, incoming) {
+  if (!Array.isArray(incoming)) {
+    return previous;
+  }
+
+  return incoming.reduce(
+    (result, message) =>
+      addMessageIfNew(result, message),
+    previous
+  );
+}
+
+
+function readableSendError(error) {
+  const message =
+    typeof error === "string"
+      ? error
+      : error?.message ?? "";
+
+  const normalized = message.toLowerCase();
+
+  if (
+    normalized.includes("transport") ||
+    normalized.includes("tcp connect") ||
+    normalized.includes("connectionrefused") ||
+    normalized.includes("currently unavailable") ||
+    normalized.includes("connessione al server") ||
+    normalized.includes("impossibile connettersi")
+  ) {
+    return "Messaggio non inviato. Il server non è raggiungibile.";
+  }
+
+  return message || "Impossibile inviare il messaggio.";
+}
+
+
+function formatMessageTime(timestamp) {
+  const date = new Date(Number(timestamp) * 1000);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return date.toLocaleString("it-IT", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+
+function isOutgoingMessage(message, isAdmin) {
+  return isAdmin
+    ? !message.sender_id
+    : Boolean(message.sender_id);
+}
+
+
 function MessagePanel() {
-    
-    // conterrà i messaggi da visualizzare
-    const [messages, setMessages] = useState([]);
-    // indica se i messaggi sono in fase di caricamento
-    const [loading, setLoading] = useState(true);
-    // conterrà eventuali errori durante il caricamento dei messaggi
-    const [error, setError] = useState("");
-    // Recupera la sessione dell'utente autenticato.
-    const { session } = useAuth();
-    // Testo del messaggio che l'utente sta scrivendo.
-    const [content, setContent] = useState("");
-    // Indica se è in corso una richiesta di invio.
-    const [sending, setSending] = useState(false);
-    // Messaggio di errore relativo all'invio.
-    const [sendError, setSendError] = useState("");
-    // Messaggio di conferma dopo un invio riuscito.
-    const [sendSuccess, setSendSuccess] = useState("");
-    // Tipo di messaggio che l'ADMIN vuole inviare.
-    // "direct" = messaggio a un singolo DRIVER.
-    // "broadcast" = messaggio a tutti i DRIVER.
-    const [messageType, setMessageType] = useState("direct");
-    // UUID del destinatario per i messaggi diretti.
-    const [receiverId, setReceiverId] = useState("");
+  const { session } = useAuth();
 
-    useEffect(() => {
-        let unlisten = null;
-        let cancelled = false;
+  const {
+    connected,
+    online,
+    offline
+  } = useServerConnection();
 
-        async function initializeMessages() {
-            // Registra il listener per i nuovi messaggi.
-            const stopListening = await listen("new-message", (event) => {
-                if (!cancelled) {
-                    setMessages(previousMessages =>
-                        addMessageIfNew(previousMessages, event.payload)
-                    );
-                }
-            });
+  const role = session?.role?.toUpperCase();
 
-            // Se il componente è stato smontato durante la registrazione,
-            // rimuove immediatamente il listener.
-            if (cancelled) {
-                stopListening();
-                return;
-            }
+  const isAdmin = role === "ADMIN";
+  const isDriver = role === "DRIVER";
 
-            unlisten = stopListening;
+  const [messages, setMessages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
 
-            // Recupera lo storico dopo aver registrato il listener.
-            try {
-                const history = await getMessageHistory();
+  const [drivers, setDrivers] = useState([]);
+  const [driversLoading, setDriversLoading] = useState(false);
+  const [driversError, setDriversError] = useState("");
 
-                if (cancelled) return;
+  const [selectedConversation, setSelectedConversation] =
+    useState("all");
 
-                // Unisce lo storico ai messaggi eventualmente ricevuti in tempo reale.
-                setMessages(previousMessages => {
-                    return history.reduce(
-                        (currentMessages, message) =>
-                            addMessageIfNew(currentMessages, message),
-                        previousMessages
-                    );
-                });
+  const [content, setContent] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const [sendSuccess, setSendSuccess] = useState("");
 
-            } catch (err) {
-                if (!cancelled) {
-                    setError(
-                        typeof err === "string"
-                            ? err
-                            : err?.message ?? "Errore durante il recupero dei messaggi."
-                    );
-                }
-            } finally {
-                if (!cancelled) {
-                    setLoading(false);
-                }
-            }
-        }
+  const messagesContainerRef = useRef(null);
 
-        initializeMessages().catch(err => {
+
+  /*
+   * 1. Cache messaggi + listener streaming.
+   *
+   * La cache Sled viene letta anche offline.
+   */
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten = null;
+
+    async function initializeMessages() {
+      try {
+        const stopListening = await listen(
+          "new-message",
+          event => {
             if (!cancelled) {
-                setError(String(err));
+              setMessages(previous =>
+                addMessageIfNew(previous, event.payload)
+              );
             }
-        });
+          }
+        );
 
-        return () => {
-            cancelled = true;
-
-            if (unlisten) {
-                unlisten();
-            }
-        };
-    }, []);
-
-    // Gestisce l'invio dei messaggi in base al ruolo dell'utente.
-    async function handleSendMessage(event) {
-        event.preventDefault();
-
-        const trimmedContent = content.trim();
-        const role = session?.role?.toUpperCase();
-
-        // Evita messaggi vuoti e invii ripetuti.
-        if (!trimmedContent || sending) {
-            return;
+        if (cancelled) {
+          stopListening();
+          return;
         }
 
-        // Il messaggio diretto richiede un destinatario.
-        if (
-            role === "ADMIN" &&
-            messageType === "direct" &&
-            !receiverId.trim()
-        ) {
-            setSendError("Inserisci l'UUID del destinatario.");
-            return;
-        }
+        unlisten = stopListening;
 
-        setSending(true);
+        const cachedMessages =
+          await getCachedMessageHistory();
+
+        if (!cancelled) {
+          setMessages(previous =>
+            mergeMessages(previous, cachedMessages)
+          );
+        }
+      } catch (error) {
+        console.error(
+          "Errore inizializzazione messaggi:",
+          error
+        );
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    initializeMessages();
+
+    return () => {
+      cancelled = true;
+
+      if (unlisten) {
+        unlisten();
+      }
+    };
+  }, []);
+
+
+  /*
+   * 2. Aggiornamento dello storico quando
+   * il server è disponibile.
+   */
+  useEffect(() => {
+    let cancelled = false;
+
+    async function synchronizeMessages() {
+      if (connected === null) {
+        return;
+      }
+
+      if (offline) {
+        setHistoryError(
+          "Sei offline. I messaggi salvati sul dispositivo restano disponibili."
+        );
+
         setSendError("");
         setSendSuccess("");
+        return;
+      }
 
-        try {
-            let result;
+      if (!online) {
+        return;
+      }
 
-            if (role === "DRIVER") {
-                // DRIVER -> Server
-                result = await sendMessageToServer(trimmedContent);
+      try {
+        const history = await getMessageHistory();
 
-            } else if (role === "ADMIN") {
-                if (messageType === "direct") {
-                    // ADMIN -> Singolo DRIVER
-                    result = await sendDirectMessage(
-                        receiverId.trim(),
-                        trimmedContent
-                    );
-
-                } else {
-                    // ADMIN -> Tutti i DRIVER
-                    result = await sendBroadcastMessage(trimmedContent);
-                }
-
-            } else {
-                throw new Error("Ruolo utente non autorizzato.");
-            }
-
-            // Pulisce il testo soltanto dopo l'invio riuscito.
-            setContent("");
-
-            // Mostra la conferma restituita dal server.
-            setSendSuccess(result);
-
-        } catch (err) {
-            setSendError(
-                typeof err === "string"
-                    ? err
-                    : err?.message ?? "Errore durante l'invio del messaggio."
-            );
-
-        } finally {
-            setSending(false);
+        if (cancelled) {
+          return;
         }
+
+        setMessages(previous =>
+          mergeMessages(previous, history)
+        );
+
+        setHistoryError("");
+      } catch (error) {
+        console.error(
+          "Errore sincronizzazione messaggi:",
+          error
+        );
+
+        if (!cancelled) {
+          setHistoryError(
+            "Impossibile aggiornare la cronologia dal server."
+          );
+        }
+      }
+    }
+
+    synchronizeMessages();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, online, offline]);
+
+
+  /*
+   * 3. Conducenti ADMIN.
+   *
+   * La command Tauri restituisce:
+   * - lista server quando online;
+   * - ultima lista salvata in Sled quando offline.
+   *
+   * La invochiamo quindi anche offline.
+   */
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadDrivers() {
+      setDriversLoading(true);
+      setDriversError("");
+
+      try {
+        const result = await getDrivers();
+
+        if (cancelled) {
+          return;
+        }
+
+        const list = Array.isArray(result)
+          ? result
+          : result?.drivers ?? [];
+
+        const normalizedDrivers = list
+          .map(driver => ({
+            user_id: driver.user_id ?? driver.id,
+            username: driver.username
+          }))
+          .filter(driver =>
+            driver.user_id && driver.username
+          )
+          .sort((a, b) =>
+            a.username.localeCompare(
+              b.username,
+              "it",
+              { sensitivity: "base" }
+            )
+          );
+
+        setDrivers(normalizedDrivers);
+
+      } catch (error) {
+        console.error(
+          "Errore caricamento conducenti:",
+          error
+        );
+
+        if (!cancelled) {
+          /*
+           * Manteniamo eventuali conducenti
+           * già caricati in memoria.
+           */
+          setDriversError(
+            "Elenco conducenti non disponibile. Se non è stato salvato in precedenza, serve una connessione al server."
+          );
+        }
+
+      } finally {
+        if (!cancelled) {
+          setDriversLoading(false);
+        }
+      }
+    }
+
+    loadDrivers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, online]);
+
+
+  /*
+   * 4. Filtraggio della conversazione.
+   */
+  const visibleMessages = messages.filter(message => {
+    if (!isAdmin) {
+      return true;
+    }
+
+    if (selectedConversation === "all") {
+      return true;
+    }
+
+    if (selectedConversation === "broadcast") {
+      return Boolean(message.is_broadcast);
     }
 
     return (
-        <section className="dashboard-card">
-            <h2>Messaggi</h2>
+      !message.is_broadcast &&
+      (
+        message.sender_id === selectedConversation ||
+        message.receiver_id === selectedConversation
+      )
+    );
+  });
 
-            {/* Modulo di invio visibile soltanto ai DRIVER. */}
-            {session?.role?.toUpperCase() === "DRIVER" && (
-                <form className="message-form" onSubmit={handleSendMessage}>
-                    <label htmlFor="message-content">
-                        Scrivi un messaggio al server
-                    </label>
 
-                    <textarea
-                        id="message-content"
-                        value={content}
-                        onChange={(event) => {
-                            setContent(event.target.value);
-                            setSendError("");
-                            setSendSuccess("");
-                        }}
-                        placeholder="Scrivi qui il tuo messaggio..."
-                        rows={3}
-                        disabled={sending}
-                        required
-                    />
+  const selectedDriver = drivers.find(
+    driver => driver.user_id === selectedConversation
+  );
 
-                    <button
-                        type="submit"
-                        disabled={sending || !content.trim()}
-                    >
-                        {sending ? "Invio in corso..." : "Invia messaggio"}
-                    </button>
+  const conversationTitle = isDriver
+    ? "Server GeoRuggine"
+    : selectedConversation === "all"
+      ? "Archivio messaggi"
+      : selectedConversation === "broadcast"
+        ? "Broadcast"
+        : selectedDriver?.username ?? "Conducente";
 
-                    {sendError && (
-                        <p className="form-error" role="alert">
-                            {sendError}
-                        </p>
-                    )}
+  const canCompose =
+    isDriver ||
+    (
+      isAdmin &&
+      selectedConversation !== "all"
+    );
 
-                    {sendSuccess && (
-                        <p role="status">
-                            {sendSuccess}
-                        </p>
-                    )}
-                </form>
+  const sendDisabled =
+    sending ||
+    !content.trim() ||
+    !online ||
+    !canCompose;
+
+
+  /*
+   * Scorrimento soltanto nella cronologia chat.
+   */
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [visibleMessages.length, selectedConversation]);
+
+
+  function selectConversation(conversation) {
+    setSelectedConversation(conversation);
+
+    setContent("");
+    setSendError("");
+    setSendSuccess("");
+  }
+
+
+  /*
+   * 5. Invio.
+   *
+   * Resta disabilitato offline.
+   * Dopo l'invio recuperiamo lo storico autentico
+   * per ottenere anche il messaggio del mittente.
+   */
+  async function handleSendMessage(event) {
+    event.preventDefault();
+
+    const trimmedContent = content.trim();
+
+    if (!trimmedContent || sending) {
+      return;
+    }
+
+    if (!online) {
+      setSendError(
+        "Sei offline. Il messaggio non è stato inviato."
+      );
+      return;
+    }
+
+    if (!canCompose) {
+      setSendError(
+        "Seleziona una conversazione per inviare un messaggio."
+      );
+      return;
+    }
+
+    setSending(true);
+    setSendError("");
+    setSendSuccess("");
+
+    try {
+      let result;
+
+      if (isDriver) {
+        result = await sendMessageToServer(
+          trimmedContent
+        );
+      } else if (isAdmin) {
+        if (selectedConversation === "broadcast") {
+          result = await sendBroadcastMessage(
+            trimmedContent
+          );
+        } else {
+          result = await sendDirectMessage(
+            selectedConversation,
+            trimmedContent
+          );
+        }
+      } else {
+        throw new Error(
+          "Ruolo utente non autorizzato."
+        );
+      }
+
+      setContent("");
+
+      setSendSuccess(
+        typeof result === "string"
+          ? result
+          : "Messaggio inviato."
+      );
+
+      try {
+        const history = await getMessageHistory();
+
+        setMessages(previous =>
+          mergeMessages(previous, history)
+        );
+      } catch (syncError) {
+        console.warn(
+          "Messaggio inviato, sincronizzazione rinviata:",
+          syncError
+        );
+      }
+
+    } catch (error) {
+      setSendError(readableSendError(error));
+    } finally {
+      setSending(false);
+    }
+  }
+
+
+  function handleComposerKeyDown(event) {
+    if (
+      event.key === "Enter" &&
+      (event.ctrlKey || event.metaKey)
+    ) {
+      event.preventDefault();
+
+      if (!sendDisabled) {
+        event.currentTarget.form?.requestSubmit();
+      }
+    }
+  }
+
+
+  return (
+    <section className="chat-layout">
+
+      {isAdmin && (
+        <aside className="chat-sidebar">
+
+          <div className="chat-sidebar-header">
+            <h2>Conversazioni</h2>
+
+            <span className="chat-sidebar-count">
+              {drivers.length}
+            </span>
+          </div>
+
+
+          <div className="chat-conversation-list">
+
+            <button
+              type="button"
+              className={`chat-conversation-item ${
+                selectedConversation === "all"
+                  ? "chat-conversation-active"
+                  : ""
+              }`}
+              onClick={() => selectConversation("all")}
+            >
+              <span className="chat-conversation-avatar chat-avatar-all">
+                A
+              </span>
+
+              <span className="chat-conversation-details">
+                <strong>Archivio generale</strong>
+                <small>Tutti i messaggi</small>
+              </span>
+            </button>
+
+
+            <button
+              type="button"
+              className={`chat-conversation-item ${
+                selectedConversation === "broadcast"
+                  ? "chat-conversation-active"
+                  : ""
+              }`}
+              onClick={() => selectConversation("broadcast")}
+            >
+              <span className="chat-conversation-avatar chat-avatar-broadcast">
+                B
+              </span>
+
+              <span className="chat-conversation-details">
+                <strong>Broadcast</strong>
+                <small>Messaggi globali</small>
+              </span>
+            </button>
+
+
+            <div className="chat-sidebar-divider">
+              <span>CONDUCENTI</span>
+            </div>
+
+
+            {driversLoading && (
+              <p className="chat-sidebar-message">
+                Caricamento conducenti...
+              </p>
             )}
 
-            {/* Modulo di invio visibile soltanto agli ADMIN. */}
-            {session?.role?.toUpperCase() === "ADMIN" && (
-            <form className="message-form" onSubmit={handleSendMessage}>
-                <label htmlFor="admin-message-type">
-                    Tipo di messaggio
-                </label>
 
-                <select
-                    id="admin-message-type"
-                    value={messageType}
-                    onChange={(event) => {
-                        setMessageType(event.target.value);
-                        setSendError("");
-                        setSendSuccess("");
-                    }}
-                    disabled={sending}
-                >
-                    <option value="direct">Messaggio diretto</option>
-                    <option value="broadcast">Broadcast</option>
-                </select>
+            {driversError && drivers.length === 0 && (
+              <p
+                className="chat-sidebar-message chat-sidebar-error"
+                role="status"
+              >
+                {driversError}
+              </p>
+            )}
 
-                {messageType === "direct" && (
-                    <>
-                        <label htmlFor="admin-receiver-id">
-                            UUID del DRIVER destinatario
-                        </label>
 
-                        <input
-                            id="admin-receiver-id"
-                            type="text"
-                            value={receiverId}
-                            onChange={(event) => {
-                                setReceiverId(event.target.value);
-                                setSendError("");
-                            }}
-                            placeholder="Inserisci l'UUID del DRIVER"
-                            disabled={sending}
-                            required
-                        />
-                    </>
-                )}
+            {!driversLoading &&
+              drivers.length === 0 &&
+              !driversError && (
+                <p className="chat-sidebar-message">
+                  Nessun conducente disponibile.
+                </p>
+              )}
 
-                <label htmlFor="admin-message-content">
-                    Testo del messaggio
-                </label>
 
-                <textarea
-                    id="admin-message-content"
-                    value={content}
-                    onChange={(event) => {
-                        setContent(event.target.value);
-                        setSendError("");
-                        setSendSuccess("");
-                    }}
-                    placeholder="Scrivi qui il tuo messaggio..."
-                    rows={3}
-                    disabled={sending}
-                    required
-                />
+            {drivers.map(driver => (
+              <button
+                key={driver.user_id}
+                type="button"
+                className={`chat-conversation-item ${
+                  selectedConversation === driver.user_id
+                    ? "chat-conversation-active"
+                    : ""
+                }`}
+                onClick={() =>
+                  selectConversation(driver.user_id)
+                }
+              >
+                <span className="chat-conversation-avatar">
+                  {driver.username.charAt(0).toUpperCase()}
+                </span>
 
-                <button
-                    type="submit"
-                    disabled={sending || !content.trim()}
-                >
-                    {sending ? "Invio in corso..." : "Invia messaggio"}
-                </button>
+                <span className="chat-conversation-details">
+                  <strong>{driver.username}</strong>
+                  <small>Conducente</small>
+                </span>
+              </button>
+            ))}
 
-                {sendError && (
-                    <p className="form-error" role="alert">
-                        {sendError}
-                    </p>
-                )}
+          </div>
+        </aside>
+      )}
 
-                {sendSuccess && (
-                    <p role="status">
-                        {sendSuccess}
-                    </p>
-                )}
-            </form>
+
+      <div className="chat-main">
+
+        <header className="chat-header">
+
+          <div className="chat-header-user">
+
+            <span className="chat-header-avatar">
+              {isDriver
+                ? "G"
+                : selectedConversation === "broadcast"
+                  ? "B"
+                  : selectedConversation === "all"
+                    ? "A"
+                    : conversationTitle.charAt(0).toUpperCase()}
+            </span>
+
+            <div>
+              <h2>{conversationTitle}</h2>
+
+              <p>
+                {selectedConversation === "all" && isAdmin
+                  ? "Visualizzazione di tutti i messaggi"
+                  : selectedConversation === "broadcast"
+                    ? "Comunicazioni a tutti i conducenti"
+                    : isAdmin
+                      ? "Messaggi diretti"
+                      : "Comunicazione con il server"}
+              </p>
+            </div>
+
+          </div>
+
+        </header>
+
+
+        {offline && (
+          <div
+            className="chat-offline-notice"
+            role="status"
+          >
+            Sei offline. Puoi leggere i messaggi salvati,
+            ma non inviarne di nuovi.
+          </div>
         )}
 
-            {loading && <p>Caricamento messaggi...</p>}
 
-            {error && (
-                <p className="form-error" role="alert">
-                    {error}
-                </p>
+        <div
+          className="chat-messages"
+          ref={messagesContainerRef}
+          role="log"
+          aria-label="Cronologia messaggi"
+        >
+
+          {loading && (
+            <div className="chat-empty">
+              Caricamento messaggi...
+            </div>
+          )}
+
+
+          {!loading && visibleMessages.length === 0 && (
+            <div className="chat-empty">
+              <span className="chat-empty-icon">✉</span>
+
+              <strong>Nessun messaggio</strong>
+
+              <p>
+                {canCompose
+                  ? "La conversazione è ancora vuota."
+                  : "Non ci sono messaggi da visualizzare."}
+              </p>
+            </div>
+          )}
+
+
+          {visibleMessages.map(message => {
+            const outgoing =
+              isOutgoingMessage(message, isAdmin);
+
+            const senderName = drivers.find(
+              driver =>
+                driver.user_id === message.sender_id
+            )?.username ?? "conducente";
+
+            const receiverName = drivers.find(
+              driver =>
+                driver.user_id === message.receiver_id
+            )?.username ?? "conducente";
+
+            return (
+              <div
+                key={message.id}
+                className={`chat-message-row ${
+                  outgoing
+                    ? "chat-message-outgoing"
+                    : "chat-message-incoming"
+                }`}
+              >
+                <div
+                  className={`chat-bubble ${
+                    outgoing
+                      ? "chat-bubble-outgoing"
+                      : "chat-bubble-incoming"
+                  }`}
+                >
+
+                  {message.is_broadcast && (
+                    <span className="chat-broadcast-label">
+                      Broadcast
+                    </span>
+                  )}
+
+
+                  {isAdmin &&
+                    selectedConversation === "all" &&
+                    !message.is_broadcast && (
+                      <span className="chat-message-context">
+                        {message.sender_id
+                          ? `Da ${senderName}`
+                          : `A ${receiverName}`}
+                      </span>
+                    )}
+
+
+                  <p className="chat-message-text">
+                    {message.content}
+                  </p>
+
+
+                  <span className="chat-message-time">
+                    {formatMessageTime(message.timestamp)}
+                  </span>
+
+                </div>
+              </div>
+            );
+          })}
+
+        </div>
+
+
+        {historyError && !offline && (
+          <p
+            className="chat-feedback chat-feedback-error"
+            role="status"
+          >
+            {historyError}
+          </p>
+        )}
+
+
+        {canCompose ? (
+          <form
+            className="chat-composer"
+            onSubmit={handleSendMessage}
+          >
+
+            {sendError && (
+              <p
+                className="chat-feedback chat-feedback-error"
+                role="alert"
+              >
+                {sendError}
+              </p>
             )}
 
-            {!loading && messages.length === 0 && !error && (
-                <p>Nessun messaggio disponibile.</p>
+
+            {sendSuccess && (
+              <p
+                className="chat-feedback chat-feedback-success"
+                role="status"
+              >
+                {sendSuccess}
+              </p>
             )}
 
-            {messages.length > 0 && (
-                <ul>
-                    {messages.map(message => (
-                        <li key={message.id}>
-                            <p>{message.content}</p>
 
-                            <small>
-                                {message.is_broadcast
-                                    ? "Broadcast"
-                                    : message.sender_id
-                                        ? "Messaggio inviato al server"
-                                        : "Messaggio diretto"}
-                                {" — "}
-                                {new Date(
-                                    message.timestamp * 1000
-                                ).toLocaleString("it-IT")}
-                            </small>
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </section>
-    );
+            <div className="chat-composer-row">
+
+              <textarea
+                id="chat-message-content"
+                aria-label="Testo del messaggio"
+                value={content}
+                onChange={event => {
+                  setContent(event.target.value);
+                  setSendError("");
+                  setSendSuccess("");
+                }}
+                onKeyDown={handleComposerKeyDown}
+                placeholder={
+                  offline
+                    ? "Scrivi un messaggio (invio disponibile quando torni online)..."
+                    : "Scrivi un messaggio..."
+                }
+                rows={2}
+                disabled={sending}
+                required
+              />
+
+              <button
+                type="submit"
+                className="chat-send-button"
+                disabled={sendDisabled}
+              >
+                {sending ? "Invio..." : "Invia"}
+              </button>
+
+            </div>
+
+            <span className="chat-composer-hint">
+              Ctrl + Invio per inviare
+            </span>
+
+          </form>
+        ) : (
+          <div className="chat-readonly-notice">
+            Seleziona un conducente o Broadcast per
+            scrivere un messaggio.
+          </div>
+        )}
+
+      </div>
+
+    </section>
+  );
 }
 
 export default MessagePanel;

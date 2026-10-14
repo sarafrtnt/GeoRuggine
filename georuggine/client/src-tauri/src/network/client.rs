@@ -16,9 +16,55 @@ use tonic::{
 
 
 // Indirizzo di default del server GeoRuggine.
-// In seguito potremo spostarlo in config.rs.
+//
+// Se non viene specificata una configurazione
+// diversa, il client continua a collegarsi
+// al server locale.
 const DEFAULT_SERVER_ADDRESS: &str =
     "http://127.0.0.1:50051";
+
+
+// Nome della variabile d'ambiente che permette
+// di configurare l'indirizzo del server.
+//
+// Esempio:
+//
+// GEORUGGINE_SERVER_ADDRESS=http://192.168.1.10:50051
+const SERVER_ADDRESS_ENV: &str =
+    "GEORUGGINE_SERVER_ADDRESS";
+
+
+// Restituisce l'indirizzo del server da utilizzare.
+//
+// Se la variabile d'ambiente non è presente
+// oppure contiene soltanto spazi, viene utilizzato
+// l'indirizzo locale di default.
+fn configured_server_address()
+    -> String
+{
+    std::env::var(
+        SERVER_ADDRESS_ENV
+    )
+    .ok()
+    .map(
+        |address| {
+            address
+                .trim()
+                .to_string()
+        }
+    )
+    .filter(
+        |address| {
+            !address.is_empty()
+        }
+    )
+    .unwrap_or_else(
+        || {
+            DEFAULT_SERVER_ADDRESS
+                .to_string()
+        }
+    )
+}
 
 
 // Client gRPC senza autenticazione.
@@ -120,12 +166,20 @@ pub struct NetworkClient {
 
 impl NetworkClient {
 
-    // Connessione usando l'indirizzo standard.
+    // Connessione usando l'indirizzo configurato.
+    //
+    // Se GEORUGGINE_SERVER_ADDRESS non è
+    // definita, viene utilizzato automaticamente
+    // DEFAULT_SERVER_ADDRESS.
     pub async fn connect_default()
         -> Result<Self, String>
     {
+        let server_address =
+            configured_server_address();
+
+
         Self::connect(
-            DEFAULT_SERVER_ADDRESS
+            &server_address
         )
         .await
     }
@@ -133,9 +187,9 @@ impl NetworkClient {
 
     // Connessione a un indirizzo specifico.
     //
-    // Questo metodo sarà utile anche nei test
-    // oppure se in futuro l'indirizzo del server
-    // verrà letto da configurazione.
+    // Questo metodo rimane utile nei test
+    // oppure quando l'indirizzo viene fornito
+    // direttamente dal chiamante.
     pub async fn connect(
         server_address: &str,
     ) -> Result<Self, String> {

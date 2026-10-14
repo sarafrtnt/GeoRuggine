@@ -167,7 +167,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(
             MessageService::new(
                 message_repository,
-                user_repository
+                user_repository.clone()
             )
         );
 
@@ -350,6 +350,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         GeoRuggineController::new(
             state,
             auth_service,
+            user_repository,
             trip_service,
             tracking_service,
             stats_service,
@@ -368,10 +369,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      * dalle variabili d'ambiente.
      *
      * Se SERVER_ADDRESS non è definita,
-     * viene utilizzato l'indirizzo locale predefinito.
+     * il server ascolta su tutte le interfacce di rete.
      */
     let server_address = std::env::var("SERVER_ADDRESS")
-        .unwrap_or_else(|_| "127.0.0.1:50051".to_string());
+    .unwrap_or_else(|_| "0.0.0.0:50051".to_string());
 
     // Converte la stringa in un indirizzo di rete valido.
     let address: std::net::SocketAddr = server_address.parse()?;

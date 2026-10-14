@@ -1,12 +1,15 @@
+
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::message::Message;
 
+
 #[derive(Clone)]
 pub struct MessageRepository {
     pool: PgPool,
 }
+
 
 impl MessageRepository {
     pub fn new(pool: PgPool) -> Self {
@@ -15,8 +18,9 @@ impl MessageRepository {
 
 
     /*
-     * Messaggio inviato da un utente al server.
+     * Messaggio DRIVER -> server.
      *
+     * sender_id = UUID del DRIVER
      * receiver_id = NULL
      * is_broadcast = false
      */
@@ -51,10 +55,11 @@ impl MessageRepository {
 
 
     /*
-     * Messaggio diretto dal server
-     * verso un singolo utente.
+     * Messaggio diretto server -> DRIVER.
      *
      * sender_id = NULL
+     * receiver_id = UUID del DRIVER
+     * is_broadcast = false
      */
     pub async fn create_direct_message(
         &self,
@@ -122,10 +127,14 @@ impl MessageRepository {
 
 
     /*
-     * Recupera i messaggi destinati a un utente:
+     * Cronologia completa del singolo DRIVER.
      *
-     * - messaggi diretti;
+     * Comprende:
+     * - messaggi diretti ricevuti;
+     * - messaggi inviati al server;
      * - broadcast.
+     *
+     * Non espone messaggi privati di altri DRIVER.
      */
     pub async fn find_for_user(
         &self,
@@ -142,8 +151,9 @@ impl MessageRepository {
                 created_at
             FROM message
             WHERE receiver_id = $1
+               OR sender_id = $1
                OR is_broadcast = TRUE
-            ORDER BY created_at ASC
+            ORDER BY created_at ASC, id ASC
             "#,
         )
         .bind(user_id)
@@ -153,7 +163,18 @@ impl MessageRepository {
 
 
     /*
-     * Messaggi inviati dagli utenti al server.
+     * Archivio completo della messaggistica ADMIN.
+     *
+     * Comprende:
+     * - messaggi DRIVER -> server;
+     * - messaggi diretti server -> DRIVER;
+     * - broadcast.
+     *
+     * La RPC che utilizza questo metodo
+     * è protetta da require_admin().
+     *
+     * Manteniamo il nome del metodo per compatibilità
+     * con MessageService e il controller esistenti.
      */
     pub async fn find_messages_to_server(
         &self,
@@ -168,10 +189,7 @@ impl MessageRepository {
                 is_broadcast,
                 created_at
             FROM message
-            WHERE sender_id IS NOT NULL
-              AND receiver_id IS NULL
-              AND is_broadcast = FALSE
-            ORDER BY created_at ASC
+            ORDER BY created_at ASC, id ASC
             "#,
         )
         .fetch_all(&self.pool)
