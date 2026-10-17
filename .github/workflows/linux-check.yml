@@ -3,7 +3,9 @@ name: GeoRuggine Linux Check
 
 on:
   workflow_dispatch:
-
+  push:
+    branches:
+      - sara
 jobs:
   linux-check:
     runs-on: ubuntu-22.04
