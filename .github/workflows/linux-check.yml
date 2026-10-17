@@ -1,0 +1,54 @@
+
+name: GeoRuggine Linux Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux-check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux dependencies for Tauri 2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: georuggine/client/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: georuggine/client
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: georuggine/client
+        run: npm run build
+
+      - name: Check Rust server on Linux
+        working-directory: georuggine
+        run: cargo check --locked -p server
+
+      - name: Check Rust Tauri client on Linux
+        working-directory: georuggine
+        run: cargo check --locked -p georuggine-client
