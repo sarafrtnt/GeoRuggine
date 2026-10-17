@@ -336,13 +336,8 @@ pub(crate) async fn ensure_connection_monitor(
 
                 loop {
 
-                    tokio::time::sleep(
-                        Duration::from_secs(
-                            CONNECTION_CHECK_INTERVAL_SECS
-                        )
-                    )
-                    .await;
-
+                    // Il primo controllo parte immediatamente.
+                    // I successivi vengono distanziati di 5 secondi.
 
                     /*
                      * Il monitor appartiene alla
@@ -531,6 +526,14 @@ pub(crate) async fn ensure_connection_monitor(
                             );
                         }
                     }
+
+
+                    tokio::time::sleep(
+                        Duration::from_secs(
+                            CONNECTION_CHECK_INTERVAL_SECS
+                        )
+                    )
+                    .await;
                 }
             }
         );
@@ -806,116 +809,10 @@ pub async fn get_session(
         };
 
 
-        /*
-         * Primo controllo immediato.
-         *
-         * Non aspettiamo i 5 secondi del monitor:
-         * appena la sessione viene ripristinata
-         * proviamo subito a raggiungere il server.
-         */
-        match NetworkClient::connect_default()
-            .await
-        {
-            Ok(network) => {
-
-                {
-                    let mut stored_network =
-                        state.network
-                            .lock()
-                            .await;
-
-
-                    *stored_network =
-                        Some(
-                            network.clone()
-                        );
-                }
-
-
-                set_server_connection_state(
-                    &app,
-                    &state.server_connected,
-                    true,
-                )
-                .await;
-
-
-                /*
-                 * Garantisce che esista il task
-                 * di ricezione messaggi.
-                 */
-                let mut message_task =
-                    state.message_task
-                        .lock()
-                        .await;
-
-
-                let should_start =
-                    message_task
-                        .as_ref()
-                        .map(
-                            |task| {
-                                task.is_finished()
-                            }
-                        )
-                        .unwrap_or(true);
-
-
-                if should_start {
-
-                    if let Some(task) =
-                        message_task.take()
-                    {
-                        task.abort();
-                    }
-
-
-                    let task =
-                        spawn_message_task(
-                            app.clone(),
-                            network,
-                            token_value.clone(),
-                            role_value.clone(),
-                            username_value.clone(),
-                            database.clone(),
-                        );
-
-
-                    *message_task =
-                        Some(task);
-                }
-            }
-
-
-            Err(error) => {
-
-                {
-                    let mut stored_network =
-                        state.network
-                            .lock()
-                            .await;
-
-
-                    *stored_network =
-                        None;
-                }
-
-
-                set_server_connection_state(
-                    &app,
-                    &state.server_connected,
-                    false,
-                )
-                .await;
-
-
-                log::warn!(
-                    "Server non raggiungibile durante il ripristino della sessione: {}. Continuo in modalità locale.",
-                    error
-                );
-            }
-        }
-
+        // Non attendiamo una connessione per restituire
+        // la sessione locale a React.
+        // Il monitor in background tenta subito la connessione,
+        // aggiorna ONLINE/OFFLINE e attiva la messaggistica.
 
         /*
          * Il monitor viene avviato SEMPRE,
