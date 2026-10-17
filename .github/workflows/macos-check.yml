@@ -41,3 +41,12 @@ jobs:
       - name: Check Rust Tauri client on macOS
         working-directory: georuggine
         run: cargo check --locked -p georuggine-client
+
+      - name: Build Rust server on macOS
+        working-directory: georuggine
+        run: cargo build --locked --release -p server --bin server
+
+      - name: Build Tauri client on macOS
+        working-directory: georuggine
+        run: cargo build --locked --release -p georuggine-client
+
