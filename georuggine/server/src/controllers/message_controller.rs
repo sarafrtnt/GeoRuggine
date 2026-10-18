@@ -143,10 +143,17 @@ impl GeoRuggineController {
                             None
                         }
                     }
-                    Err(_) => {
-                        // Il ricevitore ha perso alcuni messaggi
+                    Err(tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(n)) => {
+                        eprintln!(
+                            "Ricevitore broadcast in ritardo: {} messaggi persi",
+                            n
+                        );
+
                         Some(Err(Status::data_loss(
-                            "Alcuni messaggi in tempo reale sono stati persi. Recuperare lo storico."
+                            format!(
+                                "Persi {} messaggi in tempo reale. Recuperare lo storico.",
+                                n
+                            )
                         )))
                     }
                 }

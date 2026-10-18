@@ -1,0 +1,566 @@
+
+/* ==========================================
+   PAGINA STORICO VIAGGI
+   ========================================== */
+
+.trip-history-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: 28px;
+}
+
+
+/* ==========================================
+   INTESTAZIONE
+   ========================================== */
+
+.trip-history-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.trip-history-eyebrow {
+  margin: 0 0 6px;
+  color: #769080;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.trip-history-intro h2 {
+  margin: 0;
+  color: #202c26;
+  font-size: 23px;
+  font-weight: 750;
+}
+
+.trip-history-description {
+  margin: 7px 0 0;
+  color: #77847c;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.trip-history-refresh {
+  flex-shrink: 0;
+  padding: 10px 17px;
+  border: 1px solid #cbded0;
+  border-radius: 10px;
+  background: #edf7ef;
+  color: #28613b;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.trip-history-refresh:hover:not(:disabled) {
+  background: #dff0e3;
+  border-color: #b4d1bd;
+}
+
+.trip-history-refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
+/* ==========================================
+   AVVISI OFFLINE / CACHE
+   ========================================== */
+
+.trip-history-notice {
+  padding: 13px 16px;
+  border: 1px solid #f0d5a4;
+  border-radius: 10px;
+  background: #fff9ed;
+  color: #92631c;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+
+/* ==========================================
+   SINCRONIZZAZIONE AUTOMATICA
+   ========================================== */
+
+.trip-history-sync {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 17px 20px;
+  border: 1px solid #d8e8dd;
+  border-radius: 13px;
+  background: #f7fbf8;
+  box-shadow: 0 2px 10px rgba(34, 82, 48, 0.025);
+}
+
+.trip-history-sync-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.trip-history-sync-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.trip-history-sync-heading strong {
+  color: #2c613d;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.trip-history-sync-heading span {
+  color: #718778;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.trip-history-sync-percent {
+  flex-shrink: 0;
+  color: #34744a !important;
+  font-size: 15px !important;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-history-sync-track {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #dcebe0;
+}
+
+.trip-history-sync-fill {
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    #79b88a 0%,
+    #3b8b56 100%
+  );
+  transition: width 0.25s ease;
+}
+
+.trip-history-sync-note {
+  margin: 0;
+  color: #927343;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+
+/* ==========================================
+   LAYOUT A DUE COLONNE
+   ========================================== */
+
+.trip-history-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(300px, 0.9fr)
+    minmax(0, 1.5fr);
+  align-items: start;
+  gap: 20px;
+  min-width: 0;
+}
+
+.trip-history-list-card,
+.trip-history-details-card {
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid #e5ebe6;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 3px 14px rgba(30, 50, 35, 0.035);
+}
+
+
+/* ==========================================
+   TITOLI DELLE SEZIONI
+   ========================================== */
+
+.trip-history-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 19px;
+}
+
+.trip-history-section-header h3 {
+  margin: 0;
+  color: #26362b;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.trip-history-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 9px;
+  background: #edf5ef;
+  color: #327047;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+
+/* ==========================================
+   ELENCO VIAGGI
+   ========================================== */
+
+/*
+ * Scroll indipendente:
+ * l'elenco non allunga indefinitamente
+ * la pagina quando ci sono molti viaggi.
+ */
+.trip-history-items {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+
+  max-height: 530px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  padding-right: 6px;
+
+  scrollbar-width: thin;
+  scrollbar-color: #c6d9cb transparent;
+}
+
+.trip-history-items::-webkit-scrollbar {
+  width: 6px;
+}
+
+.trip-history-items::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.trip-history-items::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #c6d9cb;
+}
+
+.trip-history-items::-webkit-scrollbar-thumb:hover {
+  background: #a8c5b0;
+}
+
+.trip-history-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 14px 12px;
+  border: 1px solid #e8eee9;
+  border-radius: 12px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.trip-history-item:hover:not(:disabled) {
+  border-color: #b9d4c0;
+  background: #f7fbf8;
+}
+
+.trip-history-item-active {
+  border-color: #9fc9aa;
+  background: #eff8f1;
+}
+
+.trip-history-item:disabled {
+  cursor: not-allowed;
+}
+
+.trip-history-item:focus-visible {
+  outline: 2px solid #5c9d6e;
+  outline-offset: 2px;
+}
+
+.trip-history-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #e9f4ec;
+  color: #387c4c;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.trip-history-item-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.trip-history-item-content strong {
+  color: #2a392f;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.trip-history-item-content small {
+  color: #829087;
+  font-size: 12px;
+}
+
+.trip-history-item-arrow {
+  color: #92a197;
+  font-size: 25px;
+  line-height: 1;
+}
+
+
+/* ==========================================
+   PAGINAZIONE
+   ========================================== */
+
+.trip-history-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e8eee9;
+}
+
+.trip-history-pagination button {
+  padding: 8px 10px;
+  border: 1px solid #dae6dd;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #376448;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.trip-history-pagination button:hover:not(:disabled) {
+  border-color: #b9d4c0;
+  background: #f7fbf8;
+}
+
+.trip-history-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.trip-history-pagination span {
+  color: #7a8a80;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+
+/* ==========================================
+   STATI ED ERRORI
+   ========================================== */
+
+.trip-history-state {
+  padding: 14px 0;
+  color: #79867d;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.trip-history-error {
+  padding: 12px 14px;
+  border: 1px solid #f2cece;
+  border-radius: 10px;
+  background: #fff4f4;
+  color: #ac4545;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+
+/* ==========================================
+   STATI VUOTI
+   ========================================== */
+
+.trip-history-empty,
+.trip-history-detail-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 210px;
+  padding: 24px;
+  text-align: center;
+}
+
+.trip-history-empty strong,
+.trip-history-detail-empty strong {
+  color: #405447;
+  font-size: 14px;
+}
+
+.trip-history-empty p,
+.trip-history-detail-empty p {
+  max-width: 300px;
+  margin: 0;
+  color: #8a978e;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.trip-history-detail-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 6px;
+  border-radius: 16px;
+  background: #edf6ef;
+  color: #5e9570;
+  font-size: 29px;
+}
+
+
+/* ==========================================
+   DETTAGLIO VIAGGIO
+   ========================================== */
+
+.trip-history-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.trip-history-summary {
+  display: grid;
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.trip-history-summary-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #e8efe9;
+  border-radius: 11px;
+  background: #f8faf8;
+}
+
+.trip-history-summary-field span {
+  color: #87958a;
+  font-size: 12px;
+}
+
+.trip-history-summary-field strong {
+  color: #314a39;
+  font-size: 13px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Manteniamo il componente TrajectoryPanel
+ * esistente, senza modificarne gli stili.
+ */
+.trip-history-detail-content > .stats-panel {
+  min-width: 0;
+  margin: 0;
+}
+
+.trip-history-trip-id {
+  margin: 0;
+  color: #91a095;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+
+/* ==========================================
+   RESPONSIVE
+   ========================================== */
+
+@media (max-width: 1000px) {
+  .trip-history-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .trip-history-items {
+    max-height: 420px;
+  }
+}
+
+@media (max-width: 600px) {
+  .trip-history-intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .trip-history-list-card,
+  .trip-history-details-card {
+    padding: 16px;
+  }
+
+  .trip-history-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .trip-history-pagination {
+    flex-wrap: wrap;
+  }
+
+  .trip-history-sync {
+    padding: 15px;
+  }
+
+  .trip-history-sync-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .trip-history-sync-heading strong {
+    font-size: 12px;
+  }
+
+  .trip-history-sync-percent {
+    font-size: 13px !important;
+  }
+}

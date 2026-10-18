@@ -1,4 +1,7 @@
+
 use proto::georuggine::geo_ruggine_service_client::GeoRuggineServiceClient;
+
+use std::time::Duration;
 
 use tonic::{
     metadata::MetadataValue,
@@ -15,10 +18,77 @@ use tonic::{
 };
 
 
-// Indirizzo di default del server GeoRuggine.
-// In seguito potremo spostarlo in config.rs.
+// Indirizzo di default del server GeoRuggine
+// per l'emulatore Android.
+//
+// L'indirizzo 10.0.2.2 permette all'emulatore
+// Android Studio di raggiungere il computer host.
+//
+// NOTA: questo indirizzo è specifico dell'emulatore.
+// Su un dispositivo Android reale occorrerà
+// configurare un indirizzo raggiungibile via rete.
+#[cfg(target_os = "android")]
+const DEFAULT_SERVER_ADDRESS: &str =
+    "http://10.0.2.2:50051";
+
+
+// Indirizzo di default del server GeoRuggine
+// per Windows, Linux e macOS.
+//
+// Se non viene specificata una configurazione
+// diversa, il client continua a collegarsi
+// al server locale.
+#[cfg(not(target_os = "android"))]
 const DEFAULT_SERVER_ADDRESS: &str =
     "http://127.0.0.1:50051";
+
+
+// Nome della variabile d'ambiente che permette
+// di configurare l'indirizzo del server.
+//
+// Esempio:
+//
+// GEORUGGINE_SERVER_ADDRESS=http://192.168.1.10:50051
+const SERVER_ADDRESS_ENV: &str =
+    "GEORUGGINE_SERVER_ADDRESS";
+
+
+// Tempo massimo per stabilire la connessione
+// con il server gRPC.
+const CONNECTION_TIMEOUT_SECONDS: u64 = 10;
+
+
+// Restituisce l'indirizzo del server da utilizzare.
+//
+// Se la variabile d'ambiente non è presente
+// oppure contiene soltanto spazi, viene utilizzato
+// l'indirizzo di default.
+fn configured_server_address()
+    -> String
+{
+    std::env::var(
+        SERVER_ADDRESS_ENV
+    )
+    .ok()
+    .map(
+        |address| {
+            address
+                .trim()
+                .to_string()
+        }
+    )
+    .filter(
+        |address| {
+            !address.is_empty()
+        }
+    )
+    .unwrap_or_else(
+        || {
+            DEFAULT_SERVER_ADDRESS
+                .to_string()
+        }
+    )
+}
 
 
 // Client gRPC senza autenticazione.
@@ -28,8 +98,8 @@ pub type PublicGrpcClient =
 
 
 // Client gRPC autenticato.
-// L'interceptor aggiunge automaticamente il JWT
-// alle metadata di ogni richiesta.
+// L'interceptor aggiunge automaticamente
+// il JWT alle metadata di ogni richiesta.
 pub type AuthenticatedGrpcClient =
     GeoRuggineServiceClient<
         InterceptedService<
@@ -120,12 +190,20 @@ pub struct NetworkClient {
 
 impl NetworkClient {
 
-    // Connessione usando l'indirizzo standard.
+    // Connessione usando l'indirizzo configurato.
+    //
+    // Se GEORUGGINE_SERVER_ADDRESS non è
+    // definita, viene utilizzato automaticamente
+    // DEFAULT_SERVER_ADDRESS.
     pub async fn connect_default()
         -> Result<Self, String>
     {
+        let server_address =
+            configured_server_address();
+
+
         Self::connect(
-            DEFAULT_SERVER_ADDRESS
+            &server_address
         )
         .await
     }
@@ -133,18 +211,30 @@ impl NetworkClient {
 
     // Connessione a un indirizzo specifico.
     //
-    // Questo metodo sarà utile anche nei test
-    // oppure se in futuro l'indirizzo del server
-    // verrà letto da configurazione.
+    // Questo metodo rimane utile nei test
+    // oppure quando l'indirizzo viene fornito
+    // direttamente dal chiamante.
     pub async fn connect(
         server_address: &str,
     ) -> Result<Self, String> {
+
+        log::debug!(
+            "Tentativo di connessione gRPC a {}",
+            server_address
+        );
+
 
         let endpoint =
             Endpoint::from_shared(
                 server_address.to_string()
             )
             .map_err(|error| {
+
+                log::error!(
+                    "Indirizzo server non valido: {}",
+                    error
+                );
+
                 format!(
                     "Indirizzo server non valido: {}",
                     error
@@ -152,16 +242,76 @@ impl NetworkClient {
             })?;
 
 
+        // Imposta un timeout sul tentativo
+        // di connessione TCP.
+        let endpoint =
+            endpoint.connect_timeout(
+                Duration::from_secs(
+                    CONNECTION_TIMEOUT_SECONDS
+                )
+            );
+
+
+        // Limita anche l'attesa complessiva
+        // dell'operazione di connessione.
+        let connection_result =
+            tokio::time::timeout(
+                Duration::from_secs(
+                    CONNECTION_TIMEOUT_SECONDS
+                ),
+                endpoint.connect(),
+            )
+            .await;
+
+
         let channel =
-            endpoint
-                .connect()
-                .await
-                .map_err(|error| {
-                    format!(
-                        "Impossibile connettersi al server: {}",
+            match connection_result {
+
+                // Connessione stabilita.
+                Ok(Ok(channel)) => {
+
+                    log::debug!(
+                        "Connessione gRPC stabilita con {}",
+                        server_address
+                    );
+
+                    channel
+                }
+
+                // Errore restituito da Tonic.
+                Ok(Err(error)) => {
+
+                    log::warn!(
+                        "Connessione gRPC fallita verso {}: {:?}",
+                        server_address,
                         error
-                    )
-                })?;
+                    );
+
+                    return Err(
+                        format!(
+                            "Impossibile connettersi al server: {}",
+                            error
+                        )
+                    );
+                }
+
+                // Timeout complessivo.
+                Err(_) => {
+
+                    log::warn!(
+                        "Timeout connessione gRPC verso {} dopo {} secondi",
+                        server_address,
+                        CONNECTION_TIMEOUT_SECONDS
+                    );
+
+                    return Err(
+                        format!(
+                            "Connessione al server non riuscita entro {} secondi",
+                            CONNECTION_TIMEOUT_SECONDS
+                        )
+                    );
+                }
+            };
 
 
         Ok(

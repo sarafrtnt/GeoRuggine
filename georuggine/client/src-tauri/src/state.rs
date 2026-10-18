@@ -5,10 +5,19 @@ use tokio::{
     task::JoinHandle,
 };
 
-use crate::network::client::NetworkClient;
+use crate::{
+    database::connection::LocalDatabase,
+    network::client::NetworkClient,
+};
 
 
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    serde::Serialize,
+)]
 pub struct Coordinate {
     pub latitude: f64,
     pub longitude: f64,
@@ -28,26 +37,37 @@ impl Coordinate {
 }
 
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(
+    Debug,
+    Clone,
+    serde::Serialize,
+)]
 pub struct ClientState {
+
     // JWT restituito dal Login.
-    pub token: Option<String>,
+    pub token:
+        Option<String>,
 
     // Username associato alla sessione corrente.
-    pub username: Option<String>,
+    pub username:
+        Option<String>,
 
     // Ruolo dell'utente autenticato.
-    pub role: Option<String>,
+    pub role:
+        Option<String>,
 
     // UUID del trip corrente.
-    pub current_trip_id: Option<String>,
+    pub current_trip_id:
+        Option<String>,
 
     // Ultima posizione simulata/inviata.
-    pub current_position: Coordinate,
+    pub current_position:
+        Coordinate,
 
     // Stato mostrato dalla UI.
     // La macchina a stati autorevole rimane sul server.
-    pub status: String,
+    pub status:
+        String,
 }
 
 
@@ -56,13 +76,17 @@ impl ClientState {
     pub fn new(
         start_position: Coordinate,
     ) -> Self {
+
         Self {
             token: None,
             username: None,
             role: None,
             current_trip_id: None,
-            current_position: start_position,
-            status: "DISCONNECTED".to_string(),
+            current_position:
+                start_position,
+            status:
+                "DISCONNECTED"
+                    .to_string(),
         }
     }
 
@@ -73,9 +97,14 @@ impl ClientState {
         token: String,
         role: String,
     ) {
-        self.username = Some(username);
-        self.token = Some(token);
-        self.role = Some(role);
+        self.username =
+            Some(username);
+
+        self.token =
+            Some(token);
+
+        self.role =
+            Some(role);
     }
 
 
@@ -86,8 +115,10 @@ impl ClientState {
         self.username = None;
         self.role = None;
         self.current_trip_id = None;
+
         self.status =
-            "DISCONNECTED".to_string();
+            "DISCONNECTED"
+                .to_string();
     }
 
 
@@ -106,7 +137,8 @@ impl ClientState {
         self.current_trip_id = None;
 
         self.status =
-            "DISCONNECTED".to_string();
+            "DISCONNECTED"
+                .to_string();
     }
 
 
@@ -123,14 +155,8 @@ impl ClientState {
         &mut self,
         status: String,
     ) {
-        self.status = status;
-    }
-
-
-    pub fn has_active_trip(
-        &self,
-    ) -> bool {
-        self.current_trip_id.is_some()
+        self.status =
+            status;
     }
 
 
@@ -146,25 +172,82 @@ impl ClientState {
 //
 // Contiene:
 // - lo stato della sessione/client;
-// - la connessione gRPC verso il server.
+// - la connessione gRPC verso il server;
+// - lo stato globale della disponibilità del server;
+// - i task asincroni di tracking, messaggistica e monitor connessione;
+// - il database locale;
+// - l'identificativo persistente dell'installazione.
 //
-// La connessione è Option perché l'app può essere
-// aperta anche quando il server non è ancora disponibile.
 pub struct AppState {
+
     pub client:
         Arc<Mutex<ClientState>>,
 
     pub network:
-        Arc<Mutex<Option<NetworkClient>>>,
+        Arc<
+            Mutex<
+                Option<NetworkClient>
+            >
+        >,
+
+    /*
+     * Unica fonte di verità lato backend
+     * sulla raggiungibilità del server.
+     *
+     * false = server non raggiungibile
+     * true  = server raggiungibile
+     */
+    pub server_connected:
+        Arc<Mutex<bool>>,
 
     pub tracking_task:
-        Arc<Mutex<Option<JoinHandle<()>>>>,
+        Arc<
+            Mutex<
+                Option<JoinHandle<()>>
+            >
+        >,
+
+    pub message_task:
+        Arc<
+            Mutex<
+                Option<JoinHandle<()>>
+            >
+        >,
+
+    /*
+     * Questo task non viene più usato soltanto
+     * per la recovery iniziale.
+     *
+     * Diventa il monitor permanente della
+     * disponibilità del server.
+     */
+    pub reconnect_task:
+        Arc<
+            Mutex<
+                Option<JoinHandle<()>>
+            >
+        >,
+
+    pub database:
+        Arc<
+            Mutex<
+                Option<LocalDatabase>
+            >
+        >,
+
+    pub client_instance_id:
+        String,
 }
 
+
 impl AppState {
+
     pub fn new(
         start_position: Coordinate,
+        client_instance_id: String,
+        database: LocalDatabase,
     ) -> Self {
+
         Self {
             client:
                 Arc::new(
@@ -180,10 +263,34 @@ impl AppState {
                     Mutex::new(None)
                 ),
 
+            server_connected:
+                Arc::new(
+                    Mutex::new(false)
+                ),
+
             tracking_task:
                 Arc::new(
                     Mutex::new(None)
                 ),
+
+            message_task:
+                Arc::new(
+                    Mutex::new(None)
+                ),
+
+            reconnect_task:
+                Arc::new(
+                    Mutex::new(None)
+                ),
+
+            database:
+                Arc::new(
+                    Mutex::new(
+                        Some(database)
+                    )
+                ),
+
+            client_instance_id,
         }
     }
 }

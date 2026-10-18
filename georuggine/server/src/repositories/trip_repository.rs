@@ -1,7 +1,5 @@
-use chrono::{
-    DateTime,
-    Utc,
-};
+
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -15,26 +13,17 @@ pub struct TripRepository {
 
 
 impl TripRepository {
-    pub fn new(
-        pool: PgPool,
-    ) -> Self {
-        Self {
-            pool,
-        }
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
     }
 
 
     /*
-     * Crea un nuovo trip per l'utente.
+     * Crea un nuovo viaggio per l'utente.
      *
-     * Se esiste già un trip aperto per lo stesso utente,
-     * PostgreSQL non genera un errore: grazie a
-     * ON CONFLICT ... DO NOTHING l'INSERT non viene eseguito
-     * e viene restituito None.
-     *
-     * Restituisce:
-     * - Some(trip) se questa richiesta ha creato il trip;
-     * - None se esiste già un trip aperto.
+     * L'indice UNIQUE parziale di PostgreSQL
+     * impedisce di avere due viaggi aperti
+     * contemporaneamente per lo stesso utente.
      */
     pub async fn create_trip(
         &self,
@@ -57,21 +46,14 @@ impl TripRepository {
             "#,
         )
         .bind(client_id)
-        .fetch_optional(
-            &self.pool
-        )
+        .fetch_optional(&self.pool)
         .await
     }
 
 
     /*
-     * Cerca l'eventuale trip ancora aperto
+     * Recupera il viaggio eventualmente aperto
      * per uno specifico utente.
-     *
-     * Il risultato può essere al massimo uno,
-     * grazie all'indice UNIQUE parziale:
-     *
-     * idx_one_open_trip_per_user
      */
     pub async fn find_active_by_user(
         &self,
@@ -91,24 +73,16 @@ impl TripRepository {
             "#,
         )
         .bind(client_id)
-        .fetch_optional(
-            &self.pool
-        )
+        .fetch_optional(&self.pool)
         .await
     }
 
 
     /*
-     * Chiude un trip ancora aperto.
+     * Termina un viaggio ancora aperto.
      *
-     * Il trip viene chiuso solamente se:
-     *
-     * - esiste;
-     * - appartiene all'utente indicato;
-     * - non è già stato terminato.
-     *
-     * Se una di queste condizioni non è verificata,
-     * viene restituito None.
+     * La chiusura è consentita soltanto
+     * al proprietario del viaggio.
      */
     pub async fn end_trip(
         &self,
@@ -131,17 +105,17 @@ impl TripRepository {
         )
         .bind(trip_id)
         .bind(client_id)
-        .fetch_optional(
-            &self.pool
-        )
+        .fetch_optional(&self.pool)
         .await
     }
 
 
     /*
-     * Restituisce tutti i trip dell'utente
-     * che intersecano l'intervallo temporale
-     * richiesto.
+     * Restituisce i viaggi che intersecano
+     * un intervallo temporale.
+     *
+     * Metodo già utilizzato dalle statistiche:
+     * rimane invariato.
      */
     pub async fn find_by_user_and_range(
         &self,
@@ -169,9 +143,119 @@ impl TripRepository {
         .bind(client_id)
         .bind(start)
         .bind(end)
-        .fetch_all(
-            &self.pool
+        .fetch_all(&self.pool)
+        .await
+    }
+
+
+    /*
+     * STORICO VIAGGI - ELENCO
+     *
+     * Restituisce esclusivamente i viaggi
+     * CONCLUSI dell'utente specificato.
+     *
+     * - end_time IS NOT NULL: viaggio concluso.
+     * - client_id: isolamento dei dati per utente.
+     * - ORDER BY: dal più recente.
+     * - LIMIT/OFFSET: paginazione.
+     *
+     * La seconda chiave di ordinamento, id,
+     * rende deterministico l'ordine anche
+     * in presenza di timestamp identici.
+     */
+    pub async fn find_completed_by_user(
+        &self,
+        client_id: Uuid,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Trip>, sqlx::Error> {
+        sqlx::query_as::<_, Trip>(
+            r#"
+            SELECT
+                id,
+                client_id,
+                start_time,
+                end_time
+            FROM trip
+            WHERE client_id = $1
+              AND end_time IS NOT NULL
+            ORDER BY start_time DESC, id DESC
+            LIMIT $2
+            OFFSET $3
+            "#,
         )
+        .bind(client_id)
+        .bind(limit.clamp(1, 50))
+        .bind(offset.max(0))
+        .fetch_all(&self.pool)
+        .await
+    }
+
+
+    /*
+     * STORICO VIAGGI - CONTEGGIO
+     *
+     * Permette al client di sapere quanti
+     * viaggi conclusi esistono in totale.
+     *
+     * Utile per implementare correttamente
+     * la paginazione nel frontend.
+     */
+    pub async fn count_completed_by_user(
+        &self,
+        client_id: Uuid,
+    ) -> Result<i64, sqlx::Error> {
+        sqlx::query_scalar::<_, i64>(
+            r#"
+            SELECT COUNT(*)
+            FROM trip
+            WHERE client_id = $1
+              AND end_time IS NOT NULL
+            "#,
+        )
+        .bind(client_id)
+        .fetch_one(&self.pool)
+        .await
+    }
+
+
+    /*
+     * STORICO VIAGGI - DETTAGLIO
+     *
+     * Cerca uno specifico viaggio concluso,
+     * controllando direttamente nella query
+     * che appartenga all'utente richiedente.
+     *
+     * Non è sufficiente conoscere il trip_id
+     * di un altro utente per leggerne i dati.
+     *
+     * None significa:
+     * - viaggio inesistente;
+     * - viaggio non concluso;
+     * - viaggio appartenente a un altro utente.
+     */
+    pub async fn find_completed_by_id_and_user(
+        &self,
+        trip_id: Uuid,
+        client_id: Uuid,
+    ) -> Result<Option<Trip>, sqlx::Error> {
+        sqlx::query_as::<_, Trip>(
+            r#"
+            SELECT
+                id,
+                client_id,
+                start_time,
+                end_time
+            FROM trip
+            WHERE id = $1
+              AND client_id = $2
+              AND end_time IS NOT NULL
+            LIMIT 1
+            "#,
+        )
+        .bind(trip_id)
+        .bind(client_id)
+        .fetch_optional(&self.pool)
         .await
     }
 }

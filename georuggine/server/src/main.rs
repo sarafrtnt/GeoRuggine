@@ -13,6 +13,7 @@ use proto::georuggine::
 use server::{
     controllers::georuggine_controller::GeoRuggineController,
     domain::state::ServerState,
+    monitoring::cpu_logger::monitor_cpu_time,
     repositories::{
         message_repository::MessageRepository,
         position_repository::PositionRepository,
@@ -42,6 +43,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      */
     dotenvy::dotenv().ok();
 
+    /*
+    * MONITORAGGIO TEMPO CPU
+    *
+    * Avvia un task Tokio indipendente che registra
+    * il tempo CPU utilizzato dal server ogni 120 secondi.
+    */
+    tokio::spawn(async {
+        monitor_cpu_time().await;
+    });
 
     /*
      * Connessione PostgreSQL.
@@ -110,9 +120,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      */
 
     /*
-    * Recupera il segreto JWT dalle variabili d'ambiente.
-    * Se non è configurato, il server non può avviarsi.
-    */
+     * Recupera il segreto JWT dalle variabili d'ambiente.
+     * Se non è configurato, il server non può avviarsi.
+     */
     let jwt_secret = std::env::var("JWT_SECRET")
     .expect("Variabile JWT_SECRET non configurata");
 
@@ -157,7 +167,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(
             MessageService::new(
                 message_repository,
-                user_repository
+                user_repository.clone()
             )
         );
 
@@ -340,6 +350,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         GeoRuggineController::new(
             state,
             auth_service,
+            user_repository,
             trip_service,
             tracking_service,
             stats_service,
@@ -354,14 +365,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
      */
 
     /*
-    * Recupera l'indirizzo del server gRPC
-    * dalle variabili d'ambiente.
-    *
-    * Se SERVER_ADDRESS non è definita,
-    * viene utilizzato l'indirizzo locale predefinito.
-    */
+     * Recupera l'indirizzo del server gRPC
+     * dalle variabili d'ambiente.
+     *
+     * Se SERVER_ADDRESS non è definita,
+     * il server ascolta su tutte le interfacce di rete.
+     */
     let server_address = std::env::var("SERVER_ADDRESS")
-        .unwrap_or_else(|_| "127.0.0.1:50051".to_string());
+    .unwrap_or_else(|_| "0.0.0.0:50051".to_string());
 
     // Converte la stringa in un indirizzo di rete valido.
     let address: std::net::SocketAddr = server_address.parse()?;

@@ -1,6 +1,17 @@
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::models::user::User;
+
+/*
+ * Dati minimi di un conducente per l'interfaccia ADMIN.
+ * Non include password_hash.
+ */
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct DriverInfo {
+    pub id: Uuid,
+    pub username: String,
+}
 
 
 #[derive(Clone)]
@@ -33,6 +44,36 @@ impl UserRepository {
                 password_hash
             )
             VALUES ($1, $2)
+            RETURNING
+                id,
+                username,
+                password_hash,
+                role,
+                created_at
+            "#,
+        )
+        .bind(username)
+        .bind(password_hash)
+        .fetch_one(&self.pool)
+        .await
+    }
+
+
+    // Crea un account ADMIN tramite provisioning riservato.
+    // Non viene richiamato dalla registrazione pubblica.
+    pub async fn create_admin(
+        &self,
+        username: &str,
+        password_hash: &str,
+    ) -> Result<User, sqlx::Error> {
+        sqlx::query_as::<_, User>(
+            r#"
+            INSERT INTO users (
+                username,
+                password_hash,
+                role
+            )
+            VALUES ($1, $2, 'ADMIN')
             RETURNING
                 id,
                 username,
@@ -100,4 +141,26 @@ impl UserRepository {
         .fetch_optional(&self.pool)
         .await
     }
+
+    /*
+     * Restituisce i conducenti registrati in ordine alfabetico.
+     * L'autorizzazione ADMIN deve essere verificata dal controller RPC.
+     */
+    pub async fn get_drivers(
+        &self,
+    ) -> Result<Vec<DriverInfo>, sqlx::Error> {
+        sqlx::query_as::<_, DriverInfo>(
+            r#"
+            SELECT
+                id,
+                username
+            FROM users
+            WHERE role = 'DRIVER'
+            ORDER BY username ASC
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+
 }

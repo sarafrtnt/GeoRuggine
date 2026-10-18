@@ -1,0 +1,52 @@
+
+name: GeoRuggine macOS Check
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - sara
+
+jobs:
+  macos-check:
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: georuggine/client/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: georuggine/client
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: georuggine/client
+        run: npm run build
+
+      - name: Check Rust server on macOS
+        working-directory: georuggine
+        run: cargo check --locked -p server
+
+      - name: Check Rust Tauri client on macOS
+        working-directory: georuggine
+        run: cargo check --locked -p georuggine-client
+
+      - name: Build Rust server on macOS
+        working-directory: georuggine
+        run: cargo build --locked --release -p server --bin server
+
+      - name: Build Tauri client on macOS
+        working-directory: georuggine
+        run: cargo build --locked --release -p georuggine-client
+

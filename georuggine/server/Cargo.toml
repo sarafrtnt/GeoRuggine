@@ -13,6 +13,8 @@ prost = "0.14.1"
 
 argon2 = "0.5"
 rand = "0.10.3"
+rpassword = "7"
+cpu-time = "1"
 
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio-rustls",
