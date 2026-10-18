@@ -1,12 +1,14 @@
+
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import LoadingScreen from "./LoadingScreen";
 
 function ProtectedRoute({ children, allowedRole }) {
   const { session, loading } = useAuth();
 
   // Attende il recupero della sessione da Rust
   if (loading) {
-    return <p>Verifica della sessione in corso...</p>;
+    return <LoadingScreen />;
   }
 
   // Nessun utente autenticato

@@ -16,6 +16,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import AdminMessages from "./pages/AdminMessages";
 
 import ProtectedRoute from "./components/ProtectedRoute";
+import LoadingScreen from "./components/LoadingScreen";
 
 import { useAuth } from "./context/AuthContext";
 
@@ -24,11 +25,7 @@ function InitialRoute() {
   const { session, loading } = useAuth();
 
   if (loading) {
-    return (
-      <p>
-        Verifica della sessione in corso...
-      </p>
-    );
+    return <LoadingScreen />;
   }
 
   if (!session?.authenticated) {
