@@ -1,19 +1,12 @@
 use tonic::{Request, Response, Status};
 
-use proto::georuggine::{
-    StatsRequest,
-    StatsResponse,
-    TrajectoryPoint,
-    UserStatsRequest,
-};
+use proto::georuggine::{StatsRequest, StatsResponse, TrajectoryPoint, UserStatsRequest};
 
 use crate::domain::stats::TimeRange;
 
 use super::georuggine_controller::GeoRuggineController;
 
-
 impl GeoRuggineController {
-
     /*
      * Conversione dal valore protobuf
      * al TimeRange interno.
@@ -25,22 +18,17 @@ impl GeoRuggineController {
      * 2 = WEEK
      * 3 = MONTH
      */
-    fn parse_stats_range(
-        value: i32,
-    ) -> Result<TimeRange, Status> {
+    fn parse_stats_range(value: i32) -> Result<TimeRange, Status> {
         match value {
             1 => Ok(TimeRange::Day),
             2 => Ok(TimeRange::Week),
             3 => Ok(TimeRange::Month),
 
-            _ => Err(
-                Status::invalid_argument(
-                    "Specificare DAY, WEEK oppure MONTH"
-                )
-            ),
+            _ => Err(Status::invalid_argument(
+                "Specificare DAY, WEEK oppure MONTH",
+            )),
         }
     }
-
 
     /*
      * GET MY STATS
@@ -49,100 +37,50 @@ impl GeoRuggineController {
         &self,
         request: Request<StatsRequest>,
     ) -> Result<Response<StatsResponse>, Status> {
-        let user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        let user_id = self.get_user_id_from_request(&request)?;
 
+        let data = request.into_inner();
 
-        let data =
-            request.into_inner();
+        let range = Self::parse_stats_range(data.range)?;
 
+        let analysis = self
+            .stats_service
+            .get_user_stats(user_id, range)
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Errore nel calcolo delle statistiche: {}", error))
+            })?;
 
-        let range =
-            Self::parse_stats_range(
-                data.range
-            )?;
+        let trajectory = analysis
+            .trajectory
+            .into_iter()
+            .map(|position| TrajectoryPoint {
+                trip_id: position.trip_id.to_string(),
 
+                latitude: position.latitude,
 
-        let analysis =
-            self.stats_service
-                .get_user_stats(
-                    user_id,
-                    range,
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nel calcolo delle statistiche: {}",
-                            error
-                        )
-                    )
-                })?;
+                longitude: position.longitude,
 
+                timestamp: position.created_at.timestamp(),
+            })
+            .collect();
 
-        let trajectory =
-            analysis
-                .trajectory
-                .into_iter()
-                .map(|position| {
-                    TrajectoryPoint {
-                        trip_id:
-                            position
-                                .trip_id
-                                .to_string(),
+        Ok(Response::new(StatsResponse {
+            success: true,
 
-                        latitude:
-                            position.latitude,
+            message: "Statistiche calcolate correttamente".to_string(),
 
-                        longitude:
-                            position.longitude,
+            total_distance_km: analysis.stats.total_distance_km,
 
-                        timestamp:
-                            position
-                                .created_at
-                                .timestamp(),
-                    }
-                })
-                .collect();
+            average_speed_kmh: analysis.stats.average_speed_kmh,
 
+            movement_duration_secs: analysis.stats.movement_duration_secs,
 
-        Ok(
-            Response::new(
-                StatsResponse {
-                    success: true,
+            pause_duration_secs: analysis.stats.pause_duration_secs,
 
-                    message:
-                        "Statistiche calcolate correttamente"
-                            .to_string(),
-
-                    total_distance_km:
-                        analysis
-                            .stats
-                            .total_distance_km,
-
-                    average_speed_kmh:
-                        analysis
-                            .stats
-                            .average_speed_kmh,
-
-                    movement_duration_secs:
-                        analysis
-                            .stats
-                            .movement_duration_secs,
-
-                    pause_duration_secs:
-                        analysis
-                            .stats
-                            .pause_duration_secs,
-
-                    trajectory,
-                }
-            )
-        )
+            trajectory,
+        }))
     }
-
 
     /*
      * GET USER STATS
@@ -154,103 +92,50 @@ impl GeoRuggineController {
         &self,
         request: Request<UserStatsRequest>,
     ) -> Result<Response<StatsResponse>, Status> {
-        self.require_admin(
-            &request
-        )?;
+        self.require_admin(&request)?;
 
+        let data = request.into_inner();
 
-        let data =
-            request.into_inner();
+        let requested_user_id = Self::parse_uuid(&data.user_id, "user_id")?;
 
+        let range = Self::parse_stats_range(data.range)?;
 
-        let requested_user_id =
-            Self::parse_uuid(
-                &data.user_id,
-                "user_id",
-            )?;
+        let analysis = self
+            .stats_service
+            .get_user_stats(requested_user_id, range)
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Errore nel calcolo delle statistiche: {}", error))
+            })?;
 
+        let trajectory = analysis
+            .trajectory
+            .into_iter()
+            .map(|position| TrajectoryPoint {
+                trip_id: position.trip_id.to_string(),
 
-        let range =
-            Self::parse_stats_range(
-                data.range
-            )?;
+                latitude: position.latitude,
 
+                longitude: position.longitude,
 
-        let analysis =
-            self.stats_service
-                .get_user_stats(
-                    requested_user_id,
-                    range,
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nel calcolo delle statistiche: {}",
-                            error
-                        )
-                    )
-                })?;
+                timestamp: position.created_at.timestamp(),
+            })
+            .collect();
 
+        Ok(Response::new(StatsResponse {
+            success: true,
 
-        let trajectory =
-            analysis
-                .trajectory
-                .into_iter()
-                .map(|position| {
-                    TrajectoryPoint {
-                        trip_id:
-                            position
-                                .trip_id
-                                .to_string(),
+            message: "Statistiche utente calcolate correttamente".to_string(),
 
-                        latitude:
-                            position.latitude,
+            total_distance_km: analysis.stats.total_distance_km,
 
-                        longitude:
-                            position.longitude,
+            average_speed_kmh: analysis.stats.average_speed_kmh,
 
-                        timestamp:
-                            position
-                                .created_at
-                                .timestamp(),
-                    }
-                })
-                .collect();
+            movement_duration_secs: analysis.stats.movement_duration_secs,
 
+            pause_duration_secs: analysis.stats.pause_duration_secs,
 
-        Ok(
-            Response::new(
-                StatsResponse {
-                    success: true,
-
-                    message:
-                        "Statistiche utente calcolate correttamente"
-                            .to_string(),
-
-                    total_distance_km:
-                        analysis
-                            .stats
-                            .total_distance_km,
-
-                    average_speed_kmh:
-                        analysis
-                            .stats
-                            .average_speed_kmh,
-
-                    movement_duration_secs:
-                        analysis
-                            .stats
-                            .movement_duration_secs,
-
-                    pause_duration_secs:
-                        analysis
-                            .stats
-                            .pause_duration_secs,
-
-                    trajectory,
-                }
-            )
-        )
+            trajectory,
+        }))
     }
 }

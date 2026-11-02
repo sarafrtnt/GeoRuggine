@@ -1,13 +1,9 @@
-
 use std::{
     collections::HashSet,
     sync::{Arc, OnceLock},
 };
 
-use proto::georuggine::{
-    GetMyTripDetailsRequest,
-    GetMyTripHistoryRequest,
-};
+use proto::georuggine::{GetMyTripDetailsRequest, GetMyTripHistoryRequest};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -15,11 +11,7 @@ use tokio::sync::Mutex;
 use tonic::{Code, Request};
 
 use crate::{
-    database::connection::{
-        CachedHistoryPosition,
-        CachedTripDetails,
-        CachedTripHistoryItem,
-    },
+    database::connection::{CachedHistoryPosition, CachedTripDetails, CachedTripHistoryItem},
     state::AppState,
 };
 
@@ -27,9 +19,7 @@ const HISTORY_LIMIT: u32 = 30;
 
 // Impedisce di eseguire due sincronizzazioni
 // automatiche contemporaneamente.
-static SYNC_LOCK: OnceLock<Arc<Mutex<()>>> =
-    OnceLock::new();
-
+static SYNC_LOCK: OnceLock<Arc<Mutex<()>>> = OnceLock::new();
 
 // ====================================================
 // STRUTTURE RESTITUITE AL FRONTEND
@@ -43,14 +33,12 @@ pub struct TripHistoryItemResult {
     pub duration_secs: u64,
 }
 
-
 #[derive(Debug, Serialize)]
 pub struct TripHistoryResult {
     pub trips: Vec<TripHistoryItemResult>,
     pub total_count: u64,
     pub from_cache: bool,
 }
-
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TripPositionResult {
@@ -60,14 +48,12 @@ pub struct TripPositionResult {
     pub timestamp: i64,
 }
 
-
 #[derive(Debug, Serialize)]
 pub struct TripDetailsResult {
     pub trip: TripHistoryItemResult,
     pub trajectory: Vec<TripPositionResult>,
     pub from_cache: bool,
 }
-
 
 // Stato della sincronizzazione automatica.
 // Viene inviato a React tramite un evento Tauri.
@@ -79,7 +65,6 @@ pub struct TripHistorySyncProgress {
     pub failed: usize,
     pub running: bool,
 }
-
 
 // ====================================================
 // CONVERSIONI
@@ -96,7 +81,6 @@ impl From<CachedTripHistoryItem> for TripHistoryItemResult {
     }
 }
 
-
 impl From<CachedHistoryPosition> for TripPositionResult {
     fn from(position: CachedHistoryPosition) -> Self {
         Self {
@@ -107,7 +91,6 @@ impl From<CachedHistoryPosition> for TripPositionResult {
         }
     }
 }
-
 
 impl From<CachedTripDetails> for TripDetailsResult {
     fn from(details: CachedTripDetails) -> Self {
@@ -125,47 +108,34 @@ impl From<CachedTripDetails> for TripDetailsResult {
     }
 }
 
-
 // ====================================================
 // AUTENTICAZIONE
 // ====================================================
 
-async fn get_driver_session(
-    state: &AppState,
-) -> Result<(String, String), String> {
+async fn get_driver_session(state: &AppState) -> Result<(String, String), String> {
     let client_state = state.client.lock().await;
 
     let token = client_state
         .token
         .clone()
-        .ok_or_else(|| {
-            "Utente non autenticato".to_string()
-        })?;
+        .ok_or_else(|| "Utente non autenticato".to_string())?;
 
     let username = client_state
         .username
         .clone()
-        .ok_or_else(|| {
-            "Username utente non disponibile".to_string()
-        })?;
+        .ok_or_else(|| "Username utente non disponibile".to_string())?;
 
     let role = client_state
         .role
         .as_deref()
-        .ok_or_else(|| {
-            "Ruolo utente non disponibile".to_string()
-        })?;
+        .ok_or_else(|| "Ruolo utente non disponibile".to_string())?;
 
     if !role.eq_ignore_ascii_case("DRIVER") {
-        return Err(
-            "Lo storico viaggi è riservato ai conducenti."
-                .to_string()
-        );
+        return Err("Lo storico viaggi è riservato ai conducenti.".to_string());
     }
 
     Ok((token, username))
 }
-
 
 /*
  * Verifica che durante la sincronizzazione
@@ -174,11 +144,7 @@ async fn get_driver_session(
  * Controlliamo anche il token, perché uno
  * stesso account può effettuare un nuovo login.
  */
-async fn is_same_session(
-    state: &AppState,
-    username: &str,
-    token: &str,
-) -> bool {
+async fn is_same_session(state: &AppState, username: &str, token: &str) -> bool {
     let client = state.client.lock().await;
 
     client.username.as_deref() == Some(username)
@@ -186,11 +152,8 @@ async fn is_same_session(
         && client
             .role
             .as_deref()
-            .is_some_and(|role| {
-                role.eq_ignore_ascii_case("DRIVER")
-            })
+            .is_some_and(|role| role.eq_ignore_ascii_case("DRIVER"))
 }
-
 
 // ====================================================
 // LETTURA CACHE
@@ -206,28 +169,17 @@ async fn load_cached_history(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
-    let (trips, total_count) =
-        database.load_trip_history_page(
-            username,
-            limit,
-            offset,
-        )?;
+    let (trips, total_count) = database.load_trip_history_page(username, limit, offset)?;
 
     Ok(TripHistoryResult {
-        trips: trips
-            .into_iter()
-            .map(TripHistoryItemResult::from)
-            .collect(),
+        trips: trips.into_iter().map(TripHistoryItemResult::from).collect(),
 
         total_count,
         from_cache: true,
     })
 }
-
 
 async fn load_cached_details(
     state: &AppState,
@@ -238,20 +190,14 @@ async fn load_cached_details(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
     let details = database
         .load_trip_details(username, trip_id)?
-        .ok_or_else(|| {
-            "Il dettaglio di questo viaggio non è disponibile offline."
-                .to_string()
-        })?;
+        .ok_or_else(|| "Il dettaglio di questo viaggio non è disponibile offline.".to_string())?;
 
     Ok(details.into())
 }
-
 
 // ====================================================
 // SALVATAGGIO CACHE
@@ -268,18 +214,10 @@ async fn save_cached_history(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
-    database.save_trip_history_page(
-        username,
-        offset,
-        trips,
-        total_count,
-    )
+    database.save_trip_history_page(username, offset, trips, total_count)
 }
-
 
 async fn save_cached_details(
     state: &AppState,
@@ -290,13 +228,10 @@ async fn save_cached_details(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
     database.save_trip_details(username, details)
 }
-
 
 async fn get_cached_detail_ids(
     state: &AppState,
@@ -306,13 +241,10 @@ async fn get_cached_detail_ids(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
     database.load_cached_trip_detail_ids(username)
 }
-
 
 // ====================================================
 // CONVERSIONE DELLA RISPOSTA gRPC
@@ -321,10 +253,9 @@ async fn get_cached_detail_ids(
 fn convert_trip_details(
     response: proto::georuggine::GetMyTripDetailsResponse,
 ) -> Result<CachedTripDetails, String> {
-    let trip = response.trip.ok_or_else(|| {
-        "Il server non ha restituito i dati del viaggio."
-            .to_string()
-    })?;
+    let trip = response
+        .trip
+        .ok_or_else(|| "Il server non ha restituito i dati del viaggio.".to_string())?;
 
     let trajectory = response
         .trajectory
@@ -348,25 +279,15 @@ fn convert_trip_details(
     })
 }
 
-
 // ====================================================
 // PROGRESSO SINCRONIZZAZIONE
 // ====================================================
 
-fn emit_sync_progress(
-    app: &AppHandle,
-    progress: &TripHistorySyncProgress,
-) {
-    if let Err(error) =
-        app.emit("trip-history-sync", progress.clone())
-    {
-        log::warn!(
-            "Impossibile inviare progresso sincronizzazione: {}",
-            error
-        );
+fn emit_sync_progress(app: &AppHandle, progress: &TripHistorySyncProgress) {
+    if let Err(error) = app.emit("trip-history-sync", progress.clone()) {
+        log::warn!("Impossibile inviare progresso sincronizzazione: {}", error);
     }
 }
-
 
 // ====================================================
 // SINCRONIZZAZIONE AUTOMATICA IN BACKGROUND
@@ -387,16 +308,13 @@ fn spawn_history_sync(
     token: String,
     trips: Vec<CachedTripHistoryItem>,
 ) {
-    let sync_lock = SYNC_LOCK
-        .get_or_init(|| Arc::new(Mutex::new(())))
-        .clone();
+    let sync_lock = SYNC_LOCK.get_or_init(|| Arc::new(Mutex::new(()))).clone();
 
     /*
      * Se esiste già una sincronizzazione,
      * evitiamo di avviarne una seconda.
      */
-    let Ok(sync_guard) = sync_lock.try_lock_owned()
-    else {
+    let Ok(sync_guard) = sync_lock.try_lock_owned() else {
         return;
     };
 
@@ -429,27 +347,18 @@ fn spawn_history_sync(
          * Recuperiamo l'elenco dei dettagli
          * già memorizzati per questo DRIVER.
          */
-        let mut cached_ids =
-            match get_cached_detail_ids(
-                &state,
-                &username,
-            )
-            .await
-            {
-                Ok(ids) => ids,
+        let mut cached_ids = match get_cached_detail_ids(&state, &username).await {
+            Ok(ids) => ids,
 
-                Err(error) => {
-                    log::warn!(
-                        "Impossibile leggere dettagli già salvati: {}",
-                        error
-                    );
+            Err(error) => {
+                log::warn!("Impossibile leggere dettagli già salvati: {}", error);
 
-                    progress.running = false;
-                    progress.failed = total;
-                    emit_sync_progress(&app, &progress);
-                    return;
-                }
-            };
+                progress.running = false;
+                progress.failed = total;
+                emit_sync_progress(&app, &progress);
+                return;
+            }
+        };
 
         /*
          * Prepariamo la connessione gRPC
@@ -466,21 +375,17 @@ fn spawn_history_sync(
             return;
         };
 
-        let mut client =
-            match network.authenticated_client(&token) {
-                Ok(client) => client,
+        let mut client = match network.authenticated_client(&token) {
+            Ok(client) => client,
 
-                Err(error) => {
-                    log::warn!(
-                        "Impossibile iniziare sincronizzazione: {}",
-                        error
-                    );
+            Err(error) => {
+                log::warn!("Impossibile iniziare sincronizzazione: {}", error);
 
-                    progress.running = false;
-                    emit_sync_progress(&app, &progress);
-                    return;
-                }
-            };
+                progress.running = false;
+                emit_sync_progress(&app, &progress);
+                return;
+            }
+        };
 
         /*
          * Recupero progressivo:
@@ -490,13 +395,7 @@ fn spawn_history_sync(
          * i dettagli già presenti in Sled.
          */
         for trip in trips.into_iter().take(total) {
-            if !is_same_session(
-                &state,
-                &username,
-                &token,
-            )
-            .await
-            {
+            if !is_same_session(&state, &username, &token).await {
                 break;
             }
 
@@ -507,63 +406,37 @@ fn spawn_history_sync(
             }
 
             let response = client
-                .get_my_trip_details(
-                    Request::new(
-                        GetMyTripDetailsRequest {
-                            trip_id: trip.trip_id.clone(),
-                        }
-                    )
-                )
+                .get_my_trip_details(Request::new(GetMyTripDetailsRequest {
+                    trip_id: trip.trip_id.clone(),
+                }))
                 .await;
 
             match response {
                 Ok(response) => {
-                    let details =
-                        match convert_trip_details(
-                            response.into_inner(),
-                        ) {
-                            Ok(details) => details,
+                    let details = match convert_trip_details(response.into_inner()) {
+                        Ok(details) => details,
 
-                            Err(error) => {
-                                log::warn!(
-                                    "Dettaglio viaggio non valido: {}",
-                                    error
-                                );
+                        Err(error) => {
+                            log::warn!("Dettaglio viaggio non valido: {}", error);
 
-                                progress.failed += 1;
-                                emit_sync_progress(
-                                    &app,
-                                    &progress,
-                                );
-                                continue;
-                            }
-                        };
+                            progress.failed += 1;
+                            emit_sync_progress(&app, &progress);
+                            continue;
+                        }
+                    };
 
                     /*
                      * Protezione contro il cambio
                      * di account durante la RPC.
                      */
-                    if !is_same_session(
-                        &state,
-                        &username,
-                        &token,
-                    )
-                    .await
-                    {
+                    let _session_guard = state.session_transition.lock().await;
+                    if !is_same_session(&state, &username, &token).await {
                         break;
                     }
 
-                    match save_cached_details(
-                        &state,
-                        &username,
-                        &details,
-                    )
-                    .await
-                    {
+                    match save_cached_details(&state, &username, &details).await {
                         Ok(true) => {
-                            cached_ids.insert(
-                                details.trip.trip_id
-                            );
+                            cached_ids.insert(details.trip.trip_id);
 
                             progress.completed += 1;
                         }
@@ -584,11 +457,7 @@ fn spawn_history_sync(
                         Err(error) => {
                             progress.failed += 1;
 
-                            log::warn!(
-                                "Errore cache viaggio {}: {}",
-                                trip.trip_id,
-                                error
-                            );
+                            log::warn!("Errore cache viaggio {}: {}", trip.trip_id, error);
                         }
                     }
                 }
@@ -606,10 +475,7 @@ fn spawn_history_sync(
                             | Code::Unauthenticated
                             | Code::PermissionDenied
                     ) {
-                        log::info!(
-                            "Sincronizzazione interrotta: {}",
-                            status.message()
-                        );
+                        log::info!("Sincronizzazione interrotta: {}", status.message());
 
                         break;
                     }
@@ -632,6 +498,91 @@ fn spawn_history_sync(
     });
 }
 
+/*
+ * Sincronizza gli ultimi viaggi anche quando il DRIVER non apre la pagina Viaggi.
+ * Viene chiamata dopo il login e quando la connessione torna ONLINE.
+ * Non blocca l'interfaccia; la stessa cache e il medesimo task di dettaglio
+ * sono utilizzati anche dal comando get_my_trip_history().
+ */
+pub(crate) fn start_automatic_trip_history_sync(
+    app: AppHandle,
+    username: String,
+    token: String,
+) {
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+
+        if !is_same_session(&state, &username, &token).await {
+            return;
+        }
+
+        let network = {
+            let guard = state.network.lock().await;
+            guard.clone()
+        };
+
+        let Some(network) = network else {
+            return;
+        };
+
+        let mut client = match network.authenticated_client(&token) {
+            Ok(client) => client,
+            Err(error) => {
+                log::warn!("Sincronizzazione viaggi non avviata: {}", error);
+                return;
+            }
+        };
+
+        let result = client
+            .get_my_trip_history(Request::new(GetMyTripHistoryRequest {
+                limit: HISTORY_LIMIT,
+                offset: 0,
+            }))
+            .await;
+
+        let response = match result {
+            Ok(response) => response.into_inner(),
+            Err(error) => {
+                log::debug!("Sincronizzazione automatica viaggi rinviata: {}", error);
+                return;
+            }
+        };
+
+        let trips: Vec<CachedTripHistoryItem> = response
+            .trips
+            .into_iter()
+            .map(|trip| CachedTripHistoryItem {
+                trip_id: trip.trip_id,
+                start_time: trip.start_time,
+                end_time: trip.end_time,
+                duration_secs: trip.duration_secs,
+            })
+            .collect();
+
+        // La RPC può essere completata dopo un logout o cambio di utente.
+        let session_guard = state.session_transition.lock().await;
+        if !is_same_session(&state, &username, &token).await {
+            return;
+        }
+
+        if let Err(error) = save_cached_history(
+            &state,
+            &username,
+            0,
+            &trips,
+            response.total_count,
+        )
+        .await
+        {
+            log::warn!("Salvataggio automatico storico non riuscito: {}", error);
+        }
+
+        drop(session_guard);
+
+        // Recupera le traiettorie non ancora salvate, senza bloccare il login.
+        spawn_history_sync(app, username, token, trips);
+    });
+}
 
 // ====================================================
 // GET MY TRIP HISTORY
@@ -644,8 +595,7 @@ pub async fn get_my_trip_history(
     limit: Option<u32>,
     offset: Option<u64>,
 ) -> Result<TripHistoryResult, String> {
-    let (token, username) =
-        get_driver_session(&state).await?;
+    let (token, username) = get_driver_session(&state).await?;
 
     let limit = limit.unwrap_or(20).clamp(1, 50);
     let offset = offset.unwrap_or(0);
@@ -659,17 +609,10 @@ pub async fn get_my_trip_history(
      * In assenza di rete utilizziamo Sled.
      */
     let Some(network) = network else {
-        return load_cached_history(
-            &state,
-            &username,
-            limit,
-            offset,
-        )
-        .await;
+        return load_cached_history(&state, &username, limit, offset).await;
     };
 
-    let mut client =
-        network.authenticated_client(&token)?;
+    let mut client = network.authenticated_client(&token)?;
 
     /*
      * Alla prima pagina recuperiamo
@@ -683,41 +626,30 @@ pub async fn get_my_trip_history(
     };
 
     let response = client
-        .get_my_trip_history(
-            Request::new(GetMyTripHistoryRequest {
-                limit: server_limit,
-                offset,
-            })
-        )
+        .get_my_trip_history(Request::new(GetMyTripHistoryRequest {
+            limit: server_limit,
+            offset,
+        }))
         .await;
 
     match response {
         Ok(response) => {
             let response = response.into_inner();
 
-            let cached_trips: Vec<CachedTripHistoryItem> =
-                response
-                    .trips
-                    .into_iter()
-                    .map(|trip| CachedTripHistoryItem {
-                        trip_id: trip.trip_id,
-                        start_time: trip.start_time,
-                        end_time: trip.end_time,
-                        duration_secs: trip.duration_secs,
-                    })
-                    .collect();
+            let cached_trips: Vec<CachedTripHistoryItem> = response
+                .trips
+                .into_iter()
+                .map(|trip| CachedTripHistoryItem {
+                    trip_id: trip.trip_id,
+                    start_time: trip.start_time,
+                    end_time: trip.end_time,
+                    duration_secs: trip.duration_secs,
+                })
+                .collect();
 
-            if !is_same_session(
-                &state,
-                &username,
-                &token,
-            )
-            .await
-            {
-                return Err(
-                    "Sessione cambiata durante il recupero dello storico."
-                        .to_string()
-                );
+            let _session_guard = state.session_transition.lock().await;
+            if !is_same_session(&state, &username, &token).await {
+                return Err("Sessione cambiata durante il recupero dello storico.".to_string());
             }
 
             if let Err(error) = save_cached_history(
@@ -729,10 +661,7 @@ pub async fn get_my_trip_history(
             )
             .await
             {
-                log::warn!(
-                    "Impossibile salvare lo storico: {}",
-                    error
-                );
+                log::warn!("Impossibile salvare lo storico: {}", error);
             }
 
             /*
@@ -742,13 +671,9 @@ pub async fn get_my_trip_history(
              *
              * Il task lavora in background.
              */
+            drop(_session_guard);
             if offset == 0 {
-                spawn_history_sync(
-                    app,
-                    username,
-                    token,
-                    cached_trips.clone(),
-                );
+                spawn_history_sync(app, username, token, cached_trips.clone());
             }
 
             let trips = cached_trips
@@ -764,19 +689,8 @@ pub async fn get_my_trip_history(
             })
         }
 
-        Err(status)
-            if matches!(
-                status.code(),
-                Code::Unavailable | Code::DeadlineExceeded
-            ) =>
-        {
-            load_cached_history(
-                &state,
-                &username,
-                limit,
-                offset,
-            )
-            .await
+        Err(status) if matches!(status.code(), Code::Unavailable | Code::DeadlineExceeded) => {
+            load_cached_history(&state, &username, limit, offset).await
         }
 
         Err(status) => Err(format!(
@@ -785,7 +699,6 @@ pub async fn get_my_trip_history(
         )),
     }
 }
-
 
 // ====================================================
 // GET MY TRIP DETAILS
@@ -796,16 +709,12 @@ pub async fn get_my_trip_details(
     state: State<'_, AppState>,
     trip_id: String,
 ) -> Result<TripDetailsResult, String> {
-    let (token, username) =
-        get_driver_session(&state).await?;
+    let (token, username) = get_driver_session(&state).await?;
 
     let trip_id = trip_id.trim();
 
     if trip_id.is_empty() {
-        return Err(
-            "Identificativo del viaggio mancante."
-                .to_string()
-        );
+        return Err("Identificativo del viaggio mancante.".to_string());
     }
 
     let network = {
@@ -814,87 +723,47 @@ pub async fn get_my_trip_details(
     };
 
     let Some(network) = network else {
-        return load_cached_details(
-            &state,
-            &username,
-            trip_id,
-        )
-        .await;
+        return load_cached_details(&state, &username, trip_id).await;
     };
 
-    let mut client =
-        network.authenticated_client(&token)?;
+    let mut client = network.authenticated_client(&token)?;
 
     let response = client
-        .get_my_trip_details(
-            Request::new(GetMyTripDetailsRequest {
-                trip_id: trip_id.to_string(),
-            })
-        )
+        .get_my_trip_details(Request::new(GetMyTripDetailsRequest {
+            trip_id: trip_id.to_string(),
+        }))
         .await;
 
     match response {
         Ok(response) => {
-            let details = convert_trip_details(
-                response.into_inner(),
-            )?;
+            let details = convert_trip_details(response.into_inner())?;
 
-            if !is_same_session(
-                &state,
-                &username,
-                &token,
-            )
-            .await
-            {
-                return Err(
-                    "Sessione cambiata durante il recupero del viaggio."
-                        .to_string()
-                );
+            let _session_guard = state.session_transition.lock().await;
+            if !is_same_session(&state, &username, &token).await {
+                return Err("Sessione cambiata durante il recupero del viaggio.".to_string());
             }
 
-            match save_cached_details(
-                &state,
-                &username,
-                &details,
-            )
-            .await
-            {
+            match save_cached_details(&state, &username, &details).await {
                 Ok(true) => {}
 
                 Ok(false) => {
-                    log::info!(
-                        "Dettaglio non memorizzato: traiettoria oltre il limite"
-                    );
+                    log::info!("Dettaglio non memorizzato: traiettoria oltre il limite");
                 }
 
                 Err(error) => {
-                    log::warn!(
-                        "Impossibile salvare il dettaglio: {}",
-                        error
-                    );
+                    log::warn!("Impossibile salvare il dettaglio: {}", error);
                 }
             }
 
-            let mut result: TripDetailsResult =
-                details.into();
+            let mut result: TripDetailsResult = details.into();
 
             result.from_cache = false;
 
             Ok(result)
         }
 
-        Err(status)
-            if matches!(
-                status.code(),
-                Code::Unavailable | Code::DeadlineExceeded
-            ) =>
-        {
-            load_cached_details(
-                &state,
-                &username,
-                trip_id,
-            )
-            .await
+        Err(status) if matches!(status.code(), Code::Unavailable | Code::DeadlineExceeded) => {
+            load_cached_details(&state, &username, trip_id).await
         }
 
         Err(status) => Err(format!(

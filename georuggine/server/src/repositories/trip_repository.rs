@@ -1,22 +1,18 @@
-
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::trip::Trip;
 
-
 #[derive(Clone)]
 pub struct TripRepository {
     pool: PgPool,
 }
 
-
 impl TripRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-
 
     /*
      * Crea un nuovo viaggio per l'utente.
@@ -25,10 +21,7 @@ impl TripRepository {
      * impedisce di avere due viaggi aperti
      * contemporaneamente per lo stesso utente.
      */
-    pub async fn create_trip(
-        &self,
-        client_id: Uuid,
-    ) -> Result<Option<Trip>, sqlx::Error> {
+    pub async fn create_trip(&self, client_id: Uuid) -> Result<Option<Trip>, sqlx::Error> {
         sqlx::query_as::<_, Trip>(
             r#"
             INSERT INTO trip (
@@ -50,15 +43,11 @@ impl TripRepository {
         .await
     }
 
-
     /*
      * Recupera il viaggio eventualmente aperto
      * per uno specifico utente.
      */
-    pub async fn find_active_by_user(
-        &self,
-        client_id: Uuid,
-    ) -> Result<Option<Trip>, sqlx::Error> {
+    pub async fn find_active_by_user(&self, client_id: Uuid) -> Result<Option<Trip>, sqlx::Error> {
         sqlx::query_as::<_, Trip>(
             r#"
             SELECT
@@ -76,7 +65,6 @@ impl TripRepository {
         .fetch_optional(&self.pool)
         .await
     }
-
 
     /*
      * Termina un viaggio ancora aperto.
@@ -108,7 +96,6 @@ impl TripRepository {
         .fetch_optional(&self.pool)
         .await
     }
-
 
     /*
      * Restituisce i viaggi che intersecano
@@ -146,7 +133,6 @@ impl TripRepository {
         .fetch_all(&self.pool)
         .await
     }
-
 
     /*
      * STORICO VIAGGI - ELENCO
@@ -191,7 +177,6 @@ impl TripRepository {
         .await
     }
 
-
     /*
      * STORICO VIAGGI - CONTEGGIO
      *
@@ -201,10 +186,7 @@ impl TripRepository {
      * Utile per implementare correttamente
      * la paginazione nel frontend.
      */
-    pub async fn count_completed_by_user(
-        &self,
-        client_id: Uuid,
-    ) -> Result<i64, sqlx::Error> {
+    pub async fn count_completed_by_user(&self, client_id: Uuid) -> Result<i64, sqlx::Error> {
         sqlx::query_scalar::<_, i64>(
             r#"
             SELECT COUNT(*)
@@ -217,7 +199,6 @@ impl TripRepository {
         .fetch_one(&self.pool)
         .await
     }
-
 
     /*
      * STORICO VIAGGI - DETTAGLIO

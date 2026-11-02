@@ -46,6 +46,16 @@ service GeoRuggineService {
     rpc GetUserStats(UserStatsRequest)
         returns (StatsResponse);
 
+    /*
+     * Streaming delle notifiche statistiche.
+     *
+     * Alla ricezione di una notifica, il client
+     * recupera i valori aggiornati utilizzando
+     * GetMyStats oppure GetUserStats.
+     */
+    rpc SubscribeStats(SubscribeStatsRequest)
+        returns (stream StatsChangedEvent);
+
 
     // GESTIONE CONDUCENTI (ADMIN)
 
@@ -122,7 +132,7 @@ message StartTripResponse {
 /*
  * Il JWT identifica l'utente.
  * client_instance_id identifica la specifica
- * istanza Tauri che sta effettuando la richiesta.
+ * istanza Tauri che effettua la richiesta.
  */
 message GetActiveTripRequest {
     string client_instance_id = 1;
@@ -168,7 +178,7 @@ message Ack {
  * L'utente viene identificato tramite JWT.
  *
  * limit:
- * - 0 usa il valore predefinito 20;
+ * - 0 utilizza il valore predefinito 20;
  * - massimo 50, imposto dal server.
  *
  * offset indica quanti viaggi saltare.
@@ -257,6 +267,56 @@ message StatsResponse {
     uint64 movement_duration_secs = 5;
     uint64 pause_duration_secs = 6;
     repeated TrajectoryPoint trajectory = 7;
+}
+
+/*
+ * Sottoscrizione agli aggiornamenti statistici.
+ *
+ * Il JWT identifica l'utente e il ruolo.
+ *
+ * user_id vuoto:
+ *   statistiche dell'utente autenticato.
+ *
+ * user_id valorizzato:
+ *   il server verifica l'autorizzazione
+ *   prima di aprire lo stream.
+ */
+message SubscribeStatsRequest {
+    string user_id = 1;
+}
+
+/*
+ * Notifica di cambiamento dei dati statistici.
+ *
+ * Non contiene i valori delle statistiche.
+ *
+ * Il client deve recuperare nuovamente
+ * i dati del periodo visualizzato.
+ *
+ * Le notifiche sono emesse soltanto dopo
+ * il salvataggio riuscito nel database.
+ *
+ * Dopo una riconnessione, il client deve
+ * recuperare nuovamente le statistiche,
+ * perché gli eventi non sono persistenti.
+ */
+message StatsChangedEvent {
+    string user_id = 1;
+    string trip_id = 2;
+    StatsChangeKind kind = 3;
+}
+
+enum StatsChangeKind {
+    STATS_CHANGE_KIND_UNSPECIFIED = 0;
+
+    // Nuova posizione confermata nel database.
+    POSITION_RECORDED = 1;
+
+    // Viaggio concluso e salvato nel database.
+    TRIP_ENDED = 2;
+
+    // Transizione di stato confermata nel database.
+    STATUS_CHANGED = 3;
 }
 
 

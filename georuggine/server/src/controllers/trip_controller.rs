@@ -1,26 +1,15 @@
-use tonic::{
-    Request,
-    Response,
-    Status,
-};
+use tonic::{Request, Response, Status};
 
 use proto::georuggine::{
-    Ack,
-    EndTripRequest,
-    GetActiveTripRequest,
-    GetActiveTripResponse,
-    PositionUpdate,
-    StartTripRequest,
-    StartTripResponse,
+    Ack, EndTripRequest, GetActiveTripRequest, GetActiveTripResponse, PositionUpdate,
+    StartTripRequest, StartTripResponse, StatsChangeKind, StatsChangedEvent,
 };
 
 use crate::domain::state::Coordinate;
 
 use super::georuggine_controller::GeoRuggineController;
 
-
 impl GeoRuggineController {
-
     /*
      * Verifica che le coordinate ricevute
      * rappresentino una posizione geografica valida.
@@ -31,47 +20,27 @@ impl GeoRuggineController {
      * PostgreSQL applicherà inoltre gli stessi
      * limiti tramite i CHECK definiti nello schema.
      */
-    fn validate_coordinates(
-        latitude: f64,
-        longitude: f64,
-    ) -> Result<(), Status> {
-        if !latitude.is_finite()
-            || !longitude.is_finite()
-        {
-            return Err(
-                Status::invalid_argument(
-                    "Latitudine e longitudine devono essere valori finiti"
-                )
-            );
+    fn validate_coordinates(latitude: f64, longitude: f64) -> Result<(), Status> {
+        if !latitude.is_finite() || !longitude.is_finite() {
+            return Err(Status::invalid_argument(
+                "Latitudine e longitudine devono essere valori finiti",
+            ));
         }
 
-        if !(-90.0..=90.0)
-            .contains(
-                &latitude
-            )
-        {
-            return Err(
-                Status::invalid_argument(
-                    "Latitudine non valida: deve essere compresa tra -90 e 90"
-                )
-            );
+        if !(-90.0..=90.0).contains(&latitude) {
+            return Err(Status::invalid_argument(
+                "Latitudine non valida: deve essere compresa tra -90 e 90",
+            ));
         }
 
-        if !(-180.0..=180.0)
-            .contains(
-                &longitude
-            )
-        {
-            return Err(
-                Status::invalid_argument(
-                    "Longitudine non valida: deve essere compresa tra -180 e 180"
-                )
-            );
+        if !(-180.0..=180.0).contains(&longitude) {
+            return Err(Status::invalid_argument(
+                "Longitudine non valida: deve essere compresa tra -180 e 180",
+            ));
         }
 
         Ok(())
     }
-
 
     /*
      * START TRIP
@@ -80,10 +49,7 @@ impl GeoRuggineController {
         &self,
         request: Request<StartTripRequest>,
     ) -> Result<Response<StartTripResponse>, Status> {
-        let user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        let user_id = self.get_user_id_from_request(&request)?;
 
         /*
          * ------------------------------------------------
@@ -98,41 +64,25 @@ impl GeoRuggineController {
          * posizione, stato e timer del trip corrente.
          */
         let runtime_trip_id = {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
             user.current_trip_id
         };
 
-        if let Some(
-            trip_id
-        ) = runtime_trip_id
-        {
-            return Ok(
-                Response::new(
-                    StartTripResponse {
-                        success: false,
+        if let Some(trip_id) = runtime_trip_id {
+            return Ok(Response::new(StartTripResponse {
+                success: false,
 
-                        message:
-                            "Esiste già un trip attivo per questo utente"
-                                .to_string(),
+                message: "Esiste già un trip attivo per questo utente".to_string(),
 
-                        /*
-                         * Restituiamo comunque l'id
-                         * del trip già attivo.
-                         */
-                        trip_id:
-                            trip_id.to_string(),
-                    }
-                )
-            );
+                /*
+                 * Restituiamo comunque l'id
+                 * del trip già attivo.
+                 */
+                trip_id: trip_id.to_string(),
+            }));
         }
 
         /*
@@ -149,40 +99,24 @@ impl GeoRuggineController {
          *   mentre PostgreSQL contiene ancora
          *   un trip aperto.
          */
-        let existing_trip =
-            self.trip_service
-                .get_active_trip(
-                    user_id
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nella ricerca del trip attivo: {}",
-                            error
-                        )
-                    )
-                })?;
+        let existing_trip = self
+            .trip_service
+            .get_active_trip(user_id)
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Errore nella ricerca del trip attivo: {}", error))
+            })?;
 
         /*
          * ------------------------------------------------
          * 3. RECOVERY DOPO RESTART
          * ------------------------------------------------
          */
-        if let Some(
-            trip
-        ) = existing_trip
-        {
+        if let Some(trip) = existing_trip {
             {
-                let mut state =
-                    self.state
-                        .lock()
-                        .await;
+                let mut state = self.state.lock().await;
 
-                let user =
-                    state.get_or_create_user(
-                        user_id
-                    );
+                let user = state.get_or_create_user(user_id);
 
                 /*
                  * Nel tempo intercorso durante
@@ -193,35 +127,23 @@ impl GeoRuggineController {
                  * In quel caso non resettiamo
                  * nuovamente il runtime.
                  */
-                if user.current_trip_id
-                    .is_none()
-                {
-                    user.reset_for_new_trip(
-                        trip.id
-                    );
+                if user.current_trip_id.is_none() {
+                    user.reset_for_new_trip(trip.id);
                 }
             }
 
             println!(
                 "Trip {} recuperato dal database per utente {}",
-                trip.id,
-                user_id
+                trip.id, user_id
             );
 
-            return Ok(
-                Response::new(
-                    StartTripResponse {
-                        success: true,
+            return Ok(Response::new(StartTripResponse {
+                success: true,
 
-                        message:
-                            "Trip attivo recuperato correttamente"
-                                .to_string(),
+                message: "Trip attivo recuperato correttamente".to_string(),
 
-                        trip_id:
-                            trip.id.to_string(),
-                    }
-                )
-            );
+                trip_id: trip.id.to_string(),
+            }));
         }
 
         /*
@@ -245,40 +167,24 @@ impl GeoRuggineController {
          * Some(trip) -> questa richiesta lo ha creato;
          * None       -> un'altra richiesta lo ha creato.
          */
-        let created_trip =
-            self.trip_service
-                .start_trip(
-                    user_id
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nella creazione del trip: {}",
-                            error
-                        )
-                    )
-                })?;
+        let created_trip = self
+            .trip_service
+            .start_trip(user_id)
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Errore nella creazione del trip: {}", error))
+            })?;
 
         /*
          * ------------------------------------------------
          * 5. QUESTA RICHIESTA HA CREATO IL TRIP
          * ------------------------------------------------
          */
-        if let Some(
-            trip
-        ) = created_trip
-        {
+        if let Some(trip) = created_trip {
             {
-                let mut state =
-                    self.state
-                        .lock()
-                        .await;
+                let mut state = self.state.lock().await;
 
-                let user =
-                    state.get_or_create_user(
-                        user_id
-                    );
+                let user = state.get_or_create_user(user_id);
 
                 /*
                  * Un'altra richiesta concorrente
@@ -288,35 +194,20 @@ impl GeoRuggineController {
                  * In quel caso non resettiamo
                  * posizione, stato e timer.
                  */
-                if user.current_trip_id
-                    .is_none()
-                {
-                    user.reset_for_new_trip(
-                        trip.id
-                    );
+                if user.current_trip_id.is_none() {
+                    user.reset_for_new_trip(trip.id);
                 }
             }
 
-            println!(
-                "Trip {} creato per utente {}",
-                trip.id,
-                user_id
-            );
+            println!("Trip {} creato per utente {}", trip.id, user_id);
 
-            return Ok(
-                Response::new(
-                    StartTripResponse {
-                        success: true,
+            return Ok(Response::new(StartTripResponse {
+                success: true,
 
-                        message:
-                            "Trip iniziato correttamente"
-                                .to_string(),
+                message: "Trip iniziato correttamente".to_string(),
 
-                        trip_id:
-                            trip.id.to_string(),
-                    }
-                )
-            );
+                trip_id: trip.id.to_string(),
+            }));
         }
 
         /*
@@ -335,72 +226,47 @@ impl GeoRuggineController {
          * Recuperiamo quindi il trip che
          * PostgreSQL ha mantenuto.
          */
-        let trip =
-            self.trip_service
-                .get_active_trip(
-                    user_id
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nel recupero del trip concorrente: {}",
-                            error
-                        )
-                    )
-                })?
-                .ok_or_else(|| {
-                    Status::internal(
-                        "Trip attivo non trovato dopo il conflitto di creazione"
-                    )
-                })?;
+        let trip = self
+            .trip_service
+            .get_active_trip(user_id)
+            .await
+            .map_err(|error| {
+                Status::internal(format!(
+                    "Errore nel recupero del trip concorrente: {}",
+                    error
+                ))
+            })?
+            .ok_or_else(|| {
+                Status::internal("Trip attivo non trovato dopo il conflitto di creazione")
+            })?;
 
         /*
          * Sincronizziamo il runtime soltanto
          * se nessun'altra richiesta lo ha già fatto.
          */
         {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
-            if user.current_trip_id
-                .is_none()
-            {
-                user.reset_for_new_trip(
-                    trip.id
-                );
+            if user.current_trip_id.is_none() {
+                user.reset_for_new_trip(trip.id);
             }
         }
 
         println!(
             "Trip {} recuperato dopo richiesta concorrente per utente {}",
-            trip.id,
-            user_id
+            trip.id, user_id
         );
 
-        Ok(
-            Response::new(
-                StartTripResponse {
-                    success: true,
+        Ok(Response::new(StartTripResponse {
+            success: true,
 
-                    message:
-                        "Trip attivo recuperato correttamente"
-                            .to_string(),
+            message: "Trip attivo recuperato correttamente".to_string(),
 
-                    trip_id:
-                        trip.id.to_string(),
-                }
-            )
-        )
+            trip_id: trip.id.to_string(),
+        }))
     }
-
 
     /*
      * GET ACTIVE TRIP
@@ -421,23 +287,15 @@ impl GeoRuggineController {
         &self,
         request: Request<GetActiveTripRequest>,
     ) -> Result<Response<GetActiveTripResponse>, Status> {
-        let user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        let user_id = self.get_user_id_from_request(&request)?;
 
-        let data =
-            request.into_inner();
+        let data = request.into_inner();
 
         /*
          * Ogni processo Tauri possiede
          * un client_instance_id differente.
          */
-        let client_instance_id =
-            Self::parse_uuid(
-                &data.client_instance_id,
-                "client_instance_id",
-            )?;
+        let client_instance_id = Self::parse_uuid(&data.client_instance_id, "client_instance_id")?;
 
         /*
          * Prima controlliamo lo stato runtime.
@@ -452,114 +310,56 @@ impl GeoRuggineController {
          * un secondo produttore di coordinate.
          */
         let runtime_trip = {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
-            user.current_trip_id
-                .map(
-                    |trip_id| {
-                        let can_track =
-                            match user
-                                .tracking_owner_instance_id
-                            {
-                                Some(owner_id) =>
-                                    owner_id
-                                        == client_instance_id,
+            user.current_trip_id.map(|trip_id| {
+                let can_track = match user.tracking_owner_instance_id {
+                    Some(owner_id) => owner_id == client_instance_id,
 
-                                None =>
-                                    true,
-                            };
-
-                        (
-                            trip_id,
-                            can_track,
-                            user.current_status,
-                            user.last_position,
-                        )
-                    }
-                )
-        };
-
-        if let Some((
-            trip_id,
-            can_track,
-            status,
-            last_position,
-        )) = runtime_trip
-        {
-            let (
-                has_position,
-                latitude,
-                longitude,
-            ) =
-                match last_position {
-                    Some(position) => {
-                        (
-                            true,
-                            position.lat,
-                            position.long,
-                        )
-                    }
-
-                    None => {
-                        (
-                            false,
-                            0.0,
-                            0.0,
-                        )
-                    }
+                    None => true,
                 };
 
-            return Ok(
-                Response::new(
-                    GetActiveTripResponse {
-                        active: true,
+                (trip_id, can_track, user.current_status, user.last_position)
+            })
+        };
 
-                        trip_id:
-                            trip_id.to_string(),
+        if let Some((trip_id, can_track, status, last_position)) = runtime_trip {
+            let (has_position, latitude, longitude) = match last_position {
+                Some(position) => (true, position.lat, position.long),
 
-                        can_track,
+                None => (false, 0.0, 0.0),
+            };
 
-                        status:
-                            status
-                                .as_db_str()
-                                .to_string(),
+            return Ok(Response::new(GetActiveTripResponse {
+                active: true,
 
-                        has_position,
+                trip_id: trip_id.to_string(),
 
-                        latitude,
+                can_track,
 
-                        longitude,
-                    }
-                )
-            );
+                status: status.as_db_str().to_string(),
+
+                has_position,
+
+                latitude,
+
+                longitude,
+            }));
         }
 
         /*
          * Se il runtime non contiene un trip,
          * controlliamo PostgreSQL.
          */
-        let active_trip =
-            self.trip_service
-                .get_active_trip(
-                    user_id
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nel recupero del trip attivo: {}",
-                            error
-                        )
-                    )
-                })?;
+        let active_trip = self
+            .trip_service
+            .get_active_trip(user_id)
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Errore nel recupero del trip attivo: {}", error))
+            })?;
 
         match active_trip {
             Some(trip) => {
@@ -574,109 +374,58 @@ impl GeoRuggineController {
                  * e non esiste ancora una posizione
                  * runtime valida da restituire.
                  */
-                let (
-                    status,
-                    last_position,
-                ) = {
-                    let mut state =
-                        self.state
-                            .lock()
-                            .await;
+                let (status, last_position) = {
+                    let mut state = self.state.lock().await;
 
-                    let user =
-                        state.get_or_create_user(
-                            user_id
-                        );
+                    let user = state.get_or_create_user(user_id);
 
-                    if user.current_trip_id
-                        .is_none()
-                    {
-                        user.reset_for_new_trip(
-                            trip.id
-                        );
+                    if user.current_trip_id.is_none() {
+                        user.reset_for_new_trip(trip.id);
                     }
 
-                    (
-                        user.current_status,
-                        user.last_position,
-                    )
+                    (user.current_status, user.last_position)
                 };
 
-                let (
+                let (has_position, latitude, longitude) = match last_position {
+                    Some(position) => (true, position.lat, position.long),
+
+                    None => (false, 0.0, 0.0),
+                };
+
+                Ok(Response::new(GetActiveTripResponse {
+                    active: true,
+
+                    trip_id: trip.id.to_string(),
+
+                    can_track: true,
+
+                    status: status.as_db_str().to_string(),
+
                     has_position,
+
                     latitude,
+
                     longitude,
-                ) =
-                    match last_position {
-                        Some(position) => {
-                            (
-                                true,
-                                position.lat,
-                                position.long,
-                            )
-                        }
-
-                        None => {
-                            (
-                                false,
-                                0.0,
-                                0.0,
-                            )
-                        }
-                    };
-
-                Ok(
-                    Response::new(
-                        GetActiveTripResponse {
-                            active: true,
-
-                            trip_id:
-                                trip.id.to_string(),
-
-                            can_track: true,
-
-                            status:
-                                status
-                                    .as_db_str()
-                                    .to_string(),
-
-                            has_position,
-
-                            latitude,
-
-                            longitude,
-                        }
-                    )
-                )
+                }))
             }
 
-            None => {
-                Ok(
-                    Response::new(
-                        GetActiveTripResponse {
-                            active: false,
+            None => Ok(Response::new(GetActiveTripResponse {
+                active: false,
 
-                            trip_id:
-                                String::new(),
+                trip_id: String::new(),
 
-                            can_track: false,
+                can_track: false,
 
-                            status:
-                                "DISCONNECTED"
-                                    .to_string(),
+                status: "DISCONNECTED".to_string(),
 
-                            has_position: false,
+                has_position: false,
 
-                            latitude: 0.0,
+                latitude: 0.0,
 
-                            longitude: 0.0,
-                        }
-                    )
-                )
-            }
+                longitude: 0.0,
+            })),
         }
     }
-
 
     /*
      * SEND POSITION
@@ -685,45 +434,26 @@ impl GeoRuggineController {
         &self,
         request: Request<PositionUpdate>,
     ) -> Result<Response<Ack>, Status> {
-        let user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        let user_id = self.get_user_id_from_request(&request)?;
 
-        let data =
-            request.into_inner();
+        let data = request.into_inner();
 
         /*
          * Validazione dello UUID del trip.
          */
-        let trip_id =
-            Self::parse_uuid(
-                &data.trip_id,
-                "trip_id",
-            )?;
+        let trip_id = Self::parse_uuid(&data.trip_id, "trip_id")?;
 
         /*
          * Validazione dello UUID dell'istanza client.
          */
-        let client_instance_id =
-            Self::parse_uuid(
-                &data.client_instance_id,
-                "client_instance_id",
-            )?;
+        let client_instance_id = Self::parse_uuid(&data.client_instance_id, "client_instance_id")?;
 
         /*
          * Validazione geografica.
          */
-        Self::validate_coordinates(
-            data.latitude,
-            data.longitude,
-        )?;
+        Self::validate_coordinates(data.latitude, data.longitude)?;
 
-        let coordinate =
-            Coordinate::new(
-                data.latitude,
-                data.longitude,
-            );
+        let coordinate = Coordinate::new(data.latitude, data.longitude);
 
         /*
          * Costruiamo uno stato candidato.
@@ -732,21 +462,10 @@ impl GeoRuggineController {
          * per impedire che due istanze possano
          * diventare owner contemporaneamente.
          */
-        let (
-            candidate_user,
-            status,
-            transition,
-            acquired_ownership,
-        ) = {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+        let (candidate_user, status, transition, acquired_ownership) = {
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
             /*
              * La posizione può essere associata
@@ -754,11 +473,7 @@ impl GeoRuggineController {
              * dell'utente autenticato.
              */
             match user.current_trip_id {
-
-                Some(current_trip_id)
-                    if current_trip_id
-                        == trip_id =>
-                {
+                Some(current_trip_id) if current_trip_id == trip_id => {
                     /*
                      * Trip corretto:
                      * possiamo procedere.
@@ -766,31 +481,20 @@ impl GeoRuggineController {
                 }
 
                 Some(_) => {
-                    return Ok(
-                        Response::new(
-                            Ack {
-                                success: false,
+                    return Ok(Response::new(Ack {
+                        success: false,
 
-                                message:
-                                    "Trip indicato non corrisponde a quello attivo per l'utente"
-                                        .to_string(),
-                            }
-                        )
-                    );
+                        message: "Trip indicato non corrisponde a quello attivo per l'utente"
+                            .to_string(),
+                    }));
                 }
 
                 None => {
-                    return Ok(
-                        Response::new(
-                            Ack {
-                                success: false,
+                    return Ok(Response::new(Ack {
+                        success: false,
 
-                                message:
-                                    "L'utente non ha un trip attivo"
-                                        .to_string(),
-                            }
-                        )
-                    );
+                        message: "L'utente non ha un trip attivo".to_string(),
+                    }));
                 }
             }
 
@@ -805,59 +509,33 @@ impl GeoRuggineController {
              * le altre istanze dello stesso utente
              * non possono salvare posizioni.
              */
-            let acquired_ownership =
-                match user.tracking_owner_instance_id {
+            let acquired_ownership = match user.tracking_owner_instance_id {
+                Some(owner_id) if owner_id != client_instance_id => {
+                    return Ok(Response::new(Ack {
+                        success: false,
 
-                    Some(owner_id)
-                        if owner_id
-                            != client_instance_id =>
-                    {
-                        return Ok(
-                            Response::new(
-                                Ack {
-                                    success: false,
+                        message: "Tracking già gestito da un'altra istanza client".to_string(),
+                    }));
+                }
 
-                                    message:
-                                        "Tracking già gestito da un'altra istanza client"
-                                            .to_string(),
-                                }
-                            )
-                        );
-                    }
+                Some(_) => false,
 
-                    Some(_) =>
-                        false,
+                None => {
+                    user.tracking_owner_instance_id = Some(client_instance_id);
 
-                    None => {
-                        user.tracking_owner_instance_id =
-                            Some(client_instance_id);
-
-                        true
-                    }
-                };
+                    true
+                }
+            };
 
             /*
              * Cloniamo lo stato runtime dopo
              * l'eventuale acquisizione della ownership.
              */
-            let mut candidate_user =
-                user.clone();
+            let mut candidate_user = user.clone();
 
-            let (
-                status,
-                transition,
-            ) =
-                candidate_user
-                    .update_position_with_transition(
-                        coordinate
-                    );
+            let (status, transition) = candidate_user.update_position_with_transition(coordinate);
 
-            (
-                candidate_user,
-                status,
-                transition,
-                acquired_ownership,
-            )
+            (candidate_user, status, transition, acquired_ownership)
         };
 
         /*
@@ -869,30 +547,18 @@ impl GeoRuggineController {
          * STOPPED
          * DISCONNECTED
          */
-        let new_status =
-            transition
-                .as_ref()
-                .map(
-                    |transition| {
-                        transition
-                            .to
-                            .as_db_str()
-                    }
-                );
+        let new_status = transition
+            .as_ref()
+            .map(|transition| transition.to.as_db_str());
 
         /*
          * Posizione ed eventuale status_event
          * vengono salvati nella stessa transaction.
          */
-        let save_result =
-            self.tracking_service
-                .save_tracking_update(
-                    trip_id,
-                    data.latitude,
-                    data.longitude,
-                    new_status,
-                )
-                .await;
+        let save_result = self
+            .tracking_service
+            .save_tracking_update(trip_id, data.latitude, data.longitude, new_status)
+            .await;
 
         if let Err(error) = save_result {
             /*
@@ -901,34 +567,21 @@ impl GeoRuggineController {
              * fallisce, la liberiamo nuovamente.
              */
             if acquired_ownership {
-                let mut state =
-                    self.state
-                        .lock()
-                        .await;
+                let mut state = self.state.lock().await;
 
-                let user =
-                    state.get_or_create_user(
-                        user_id
-                    );
+                let user = state.get_or_create_user(user_id);
 
-                if user.current_trip_id
-                    == Some(trip_id)
-                    && user.tracking_owner_instance_id
-                        == Some(client_instance_id)
+                if user.current_trip_id == Some(trip_id)
+                    && user.tracking_owner_instance_id == Some(client_instance_id)
                 {
-                    user.tracking_owner_instance_id =
-                        None;
+                    user.tracking_owner_instance_id = None;
                 }
             }
 
-            return Err(
-                Status::internal(
-                    format!(
-                        "Errore nel salvataggio dell'aggiornamento di tracking: {}",
-                        error
-                    )
-                )
-            );
+            return Err(Status::internal(format!(
+                "Errore nel salvataggio dell'aggiornamento di tracking: {}",
+                error
+            )));
         }
 
         /*
@@ -937,70 +590,51 @@ impl GeoRuggineController {
          * stato runtime.
          */
         {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
             /*
              * Il trip e la ownership devono essere
              * ancora quelli della richiesta appena
              * salvata.
              */
-            if user.current_trip_id
-                == Some(trip_id)
-                && user.tracking_owner_instance_id
-                    == Some(client_instance_id)
+            if user.current_trip_id == Some(trip_id)
+                && user.tracking_owner_instance_id == Some(client_instance_id)
             {
-                *user =
-                    candidate_user;
+                *user = candidate_user;
             }
         }
 
         /*
          * Logghiamo soltanto le vere transizioni.
          */
-        if let Some(
-            transition
-        ) = transition
-        {
+        if let Some(transition) = transition {
             println!(
                 "Cambio stato user_id {}: {:?} -> {:?}",
-                user_id,
-                transition.from,
-                transition.to
+                user_id, transition.from, transition.to
             );
         }
 
+        let _ = self.stats_events_tx.send(StatsChangedEvent {
+            user_id: user_id.to_string(),
+
+            trip_id: trip_id.to_string(),
+
+            kind: StatsChangeKind::PositionRecorded as i32,
+        });
+
         println!(
             "Posizione ricevuta - user_id: {}, trip_id: {}, lat: {}, long: {}, stato: {:?}",
-            user_id,
-            trip_id,
-            data.latitude,
-            data.longitude,
-            status
+            user_id, trip_id, data.latitude, data.longitude, status
         );
 
-        Ok(
-            Response::new(
-                Ack {
-                    success: true,
+        Ok(Response::new(Ack {
+            success: true,
 
-                    message:
-                        format!(
-                            "Posizione ricevuta. Stato: {:?}",
-                            status
-                        ),
-                }
-            )
-        )
+            message: format!("Posizione ricevuta. Stato: {:?}", status),
+        }))
     }
-
 
     /*
      * END TRIP
@@ -1009,71 +643,42 @@ impl GeoRuggineController {
         &self,
         request: Request<EndTripRequest>,
     ) -> Result<Response<Ack>, Status> {
-        let user_id =
-            self.get_user_id_from_request(
-                &request
-            )?;
+        let user_id = self.get_user_id_from_request(&request)?;
 
-        let data =
-            request.into_inner();
+        let data = request.into_inner();
 
-        let trip_id =
-            Self::parse_uuid(
-                &data.trip_id,
-                "trip_id",
-            )?;
+        let trip_id = Self::parse_uuid(&data.trip_id, "trip_id")?;
 
         /*
          * Verifica del trip runtime.
          */
         {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
             match user.current_trip_id {
-
-                Some(current_trip_id)
-                    if current_trip_id
-                        == trip_id =>
-                {
+                Some(current_trip_id) if current_trip_id == trip_id => {
                     /*
                      * Trip corretto.
                      */
                 }
 
                 Some(_) => {
-                    return Ok(
-                        Response::new(
-                            Ack {
-                                success: false,
+                    return Ok(Response::new(Ack {
+                        success: false,
 
-                                message:
-                                    "Trip indicato non corrisponde a quello attivo per l'utente"
-                                        .to_string(),
-                            }
-                        )
-                    );
+                        message: "Trip indicato non corrisponde a quello attivo per l'utente"
+                            .to_string(),
+                    }));
                 }
 
                 None => {
-                    return Ok(
-                        Response::new(
-                            Ack {
-                                success: false,
+                    return Ok(Response::new(Ack {
+                        success: false,
 
-                                message:
-                                    "L'utente non ha un trip attivo"
-                                        .to_string(),
-                            }
-                        )
-                    );
+                        message: "L'utente non ha un trip attivo".to_string(),
+                    }));
                 }
             }
         }
@@ -1089,34 +694,21 @@ impl GeoRuggineController {
          * che il trip appartenga davvero
          * all'utente autenticato.
          */
-        let closed_trip =
-            self.trip_service
-                .end_trip(
-                    trip_id,
-                    user_id,
-                )
-                .await
-                .map_err(|error| {
-                    Status::internal(
-                        format!(
-                            "Errore nella chiusura del trip: {}",
-                            error
-                        )
-                    )
-                })?;
+        let closed_trip = self
+            .trip_service
+            .end_trip(trip_id, user_id)
+            .await
+            .map_err(|error| {
+                Status::internal(format!("Errore nella chiusura del trip: {}", error))
+            })?;
 
         if closed_trip.is_none() {
-            return Ok(
-                Response::new(
-                    Ack {
-                        success: false,
+            return Ok(Response::new(Ack {
+                success: false,
 
-                        message:
-                            "Trip non trovato, non appartenente all'utente o già terminato"
-                                .to_string(),
-                    }
-                )
-            );
+                message: "Trip non trovato, non appartenente all'utente o già terminato"
+                    .to_string(),
+            }));
         }
 
         /*
@@ -1131,36 +723,28 @@ impl GeoRuggineController {
          * - timer runtime.
          */
         {
-            let mut state =
-                self.state
-                    .lock()
-                    .await;
+            let mut state = self.state.lock().await;
 
-            let user =
-                state.get_or_create_user(
-                    user_id
-                );
+            let user = state.get_or_create_user(user_id);
 
             user.reset_after_trip();
         }
 
-        println!(
-            "Trip {} terminato per utente {}",
-            trip_id,
-            user_id
-        );
+        let _ = self.stats_events_tx.send(StatsChangedEvent {
+            user_id: user_id.to_string(),
 
-        Ok(
-            Response::new(
-                Ack {
-                    success: true,
+            trip_id: trip_id.to_string(),
 
-                    message:
-                        "Trip terminato correttamente"
-                            .to_string(),
-                }
-            )
-        )
+            kind: StatsChangeKind::TripEnded as i32,
+        });
+
+        println!("Trip {} terminato per utente {}", trip_id, user_id);
+
+        Ok(Response::new(Ack {
+            success: true,
+
+            message: "Trip terminato correttamente".to_string(),
+        }))
     }
 }
 
@@ -1187,7 +771,8 @@ impl GeoRuggineController {
         let offset = i64::try_from(data.offset)
             .map_err(|_| Status::invalid_argument("Offset troppo grande"))?;
 
-        let trips = self.trip_service
+        let trips = self
+            .trip_service
             .get_completed_trips(user_id, limit, offset)
             .await
             .map_err(|error| {
@@ -1195,7 +780,8 @@ impl GeoRuggineController {
                 Status::internal("Impossibile recuperare lo storico viaggi")
             })?;
 
-        let total_count = self.trip_service
+        let total_count = self
+            .trip_service
             .count_completed_trips(user_id)
             .await
             .map_err(|error| {
@@ -1207,9 +793,7 @@ impl GeoRuggineController {
             .into_iter()
             .filter_map(|trip| {
                 let end_time = trip.end_time?;
-                let duration_secs = (end_time - trip.start_time)
-                    .num_seconds()
-                    .max(0) as u64;
+                let duration_secs = (end_time - trip.start_time).num_seconds().max(0) as u64;
 
                 Some(TripHistoryItem {
                     trip_id: trip.id.to_string(),
