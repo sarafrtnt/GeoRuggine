@@ -1,0 +1,106 @@
+
+name: GeoRuggine Windows and Android Check
+
+on:
+  push:
+    branches:
+      - claudia
+  workflow_dispatch:
+
+jobs:
+  windows-check:
+    name: Windows Build Check
+    runs-on: windows-2022
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: georuggine/client/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: georuggine/client
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: georuggine/client
+        run: npm run build
+
+      - name: Check Rust server on Windows
+        working-directory: georuggine
+        run: cargo check --locked -p server
+
+      - name: Check Rust Tauri client on Windows
+        working-directory: georuggine
+        run: cargo check --locked -p georuggine-client
+
+      - name: Build Rust server on Windows
+        working-directory: georuggine
+        run: cargo build --locked --release -p server --bin server
+
+      - name: Build Tauri client on Windows
+        working-directory: georuggine
+        run: cargo build --locked --release -p georuggine-client
+
+  android-check:
+    name: Android Build Check
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    env:
+      CI: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust with Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: georuggine/client/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platform-tools" \
+            "platforms;android-35" \
+            "platforms;android-36" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+
+      - name: Configure Android NDK
+        run: |
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install frontend dependencies
+        working-directory: georuggine/client
+        run: npm ci
+
+      - name: Build Android APK
+        working-directory: georuggine/client
+        run: npm run tauri android build -- --apk --target aarch64 --ci
