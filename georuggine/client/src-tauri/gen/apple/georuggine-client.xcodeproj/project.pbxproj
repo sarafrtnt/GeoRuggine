@@ -1,0 +1,514 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1316E5AC4FEF020F7C002A69 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 23686131D7A320A9207D9E1F /* libapp.a */; };
+		24471CF00E92F73CD06A09C2 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 68F036B238A2D121B7243C87 /* QuartzCore.framework */; };
+		53FA1E41B14403055F0BC07D /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 72C55304064D6E63FB4304B3 /* Metal.framework */; };
+		9928994E6568B13D74CF628F /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 16931459682972E5596F8536 /* MetalKit.framework */; };
+		AE5D2EB71ECFA87CDEA8889D /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = EAC200328F186D6C511EE83C /* main.mm */; };
+		BBB10A3E3F0F3DCB7613E593 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 389BA8F1A4F55632947FB25B /* WebKit.framework */; };
+		BCE9106730DAE22B40A77712 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 42BBF606394E57FCDD95C31F /* UIKit.framework */; };
+		C8058A77A49E72C13B54DA14 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5806194D407EACA9058FC238 /* Security.framework */; };
+		CA7EC16C41FE91348A0FF70E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B6B8C6B7A55ED1D88DEC1A2E /* Assets.xcassets */; };
+		D4C8D9585F7E879BF7810DD1 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 0032851362AAF37692BEB38C /* LaunchScreen.storyboard */; };
+		EC477E8467A22C057B8F3DB3 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 318C4976C68B8DD73FA8C1F2 /* assets */; };
+		EC85BF99127088C3896B2DB7 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 11CA1C13821489B3BB73B9B2 /* CoreGraphics.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0032851362AAF37692BEB38C /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		11CA1C13821489B3BB73B9B2 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		15DF7D2349585E352CCBBCEC /* message.rs */ = {isa = PBXFileReference; path = message.rs; sourceTree = "<group>"; };
+		16931459682972E5596F8536 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		18696284C73EC009AEC8F7D6 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
+		23686131D7A320A9207D9E1F /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
+		28CF8B603FFE96CED5E06E35 /* auth.rs */ = {isa = PBXFileReference; path = auth.rs; sourceTree = "<group>"; };
+		318C4976C68B8DD73FA8C1F2 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		33C9C925C0FD70E2F8BE29F2 /* georuggine-client_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "georuggine-client_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		36D0ED7EAF83DF1EF948DBA1 /* georuggine-client_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "georuggine-client_iOS.entitlements"; sourceTree = "<group>"; };
+		389BA8F1A4F55632947FB25B /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		3E2C0EFB171B945C65336905 /* connection.rs */ = {isa = PBXFileReference; path = connection.rs; sourceTree = "<group>"; };
+		3E515BB4FB6D6551A4A2E488 /* client.rs */ = {isa = PBXFileReference; path = client.rs; sourceTree = "<group>"; };
+		42BBF606394E57FCDD95C31F /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		5806194D407EACA9058FC238 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
+		68F036B238A2D121B7243C87 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		6DEA89C4153468D7239866DA /* stats.rs */ = {isa = PBXFileReference; path = stats.rs; sourceTree = "<group>"; };
+		6F853746F1417F36770A342D /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		702F3745A624A2458DA1989F /* randomwalker.rs */ = {isa = PBXFileReference; path = randomwalker.rs; sourceTree = "<group>"; };
+		72C55304064D6E63FB4304B3 /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
+		7E1FDBD44DC76AAFE9A6A880 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		7EFAAB16FC8227B3F1E00BB8 /* trip_history.rs */ = {isa = PBXFileReference; path = trip_history.rs; sourceTree = "<group>"; };
+		89BAD17B2EBDA02CB58B9812 /* state.rs */ = {isa = PBXFileReference; path = state.rs; sourceTree = "<group>"; };
+		9D20C3AC530B21B67028CACE /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		A24842CB931E72D4B1CEF77A /* tracking.rs */ = {isa = PBXFileReference; path = tracking.rs; sourceTree = "<group>"; };
+		B1DC60F2AA81E6966DB734B3 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
+		B6B8C6B7A55ED1D88DEC1A2E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		CBB6405631E6075976BFB401 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
+		D38E11656CC2D5EBFAD67BFF /* trip.rs */ = {isa = PBXFileReference; path = trip.rs; sourceTree = "<group>"; };
+		EAC200328F186D6C511EE83C /* main.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = main.mm; sourceTree = "<group>"; };
+		EB5A75AF2790845A8DA3AFE7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F449B7205B423A78EB1A13D4 /* state.rs */ = {isa = PBXFileReference; path = state.rs; sourceTree = "<group>"; };
+		FE6D743F63E5675833770B7E /* drivers.rs */ = {isa = PBXFileReference; path = drivers.rs; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C48E80112F384ED9A0D077DA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1316E5AC4FEF020F7C002A69 /* libapp.a in Frameworks */,
+				EC85BF99127088C3896B2DB7 /* CoreGraphics.framework in Frameworks */,
+				53FA1E41B14403055F0BC07D /* Metal.framework in Frameworks */,
+				9928994E6568B13D74CF628F /* MetalKit.framework in Frameworks */,
+				24471CF00E92F73CD06A09C2 /* QuartzCore.framework in Frameworks */,
+				C8058A77A49E72C13B54DA14 /* Security.framework in Frameworks */,
+				BCE9106730DAE22B40A77712 /* UIKit.framework in Frameworks */,
+				BBB10A3E3F0F3DCB7613E593 /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		20DC9170EA67614859310435 /* database */ = {
+			isa = PBXGroup;
+			children = (
+				3E2C0EFB171B945C65336905 /* connection.rs */,
+				B1DC60F2AA81E6966DB734B3 /* mod.rs */,
+			);
+			path = database;
+			sourceTree = "<group>";
+		};
+		228A5E0EED87BDE62BB03BC0 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				11CA1C13821489B3BB73B9B2 /* CoreGraphics.framework */,
+				23686131D7A320A9207D9E1F /* libapp.a */,
+				72C55304064D6E63FB4304B3 /* Metal.framework */,
+				16931459682972E5596F8536 /* MetalKit.framework */,
+				68F036B238A2D121B7243C87 /* QuartzCore.framework */,
+				5806194D407EACA9058FC238 /* Security.framework */,
+				42BBF606394E57FCDD95C31F /* UIKit.framework */,
+				389BA8F1A4F55632947FB25B /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		4710817FC961D915C82F8B10 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				33C9C925C0FD70E2F8BE29F2 /* georuggine-client_iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7ACFA9F79D06A0CFC6F63840 /* Externals */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Externals;
+			sourceTree = "<group>";
+		};
+		7F4E3DD56CAFC203A8867505 /* georuggine-client_iOS */ = {
+			isa = PBXGroup;
+			children = (
+				36D0ED7EAF83DF1EF948DBA1 /* georuggine-client_iOS.entitlements */,
+				EB5A75AF2790845A8DA3AFE7 /* Info.plist */,
+			);
+			path = "georuggine-client_iOS";
+			sourceTree = "<group>";
+		};
+		9553FFA803C7D9AE09FCF1D5 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				B6A9DAC0A5C1ABF94594C5C5 /* georuggine-client */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		A5CB50EC64F2DA035E687D74 /* network */ = {
+			isa = PBXGroup;
+			children = (
+				3E515BB4FB6D6551A4A2E488 /* client.rs */,
+				9D20C3AC530B21B67028CACE /* mod.rs */,
+			);
+			path = network;
+			sourceTree = "<group>";
+		};
+		A6EE8033C4B757B714DB1792 /* src */ = {
+			isa = PBXGroup;
+			children = (
+				6F853746F1417F36770A342D /* lib.rs */,
+				CBB6405631E6075976BFB401 /* main.rs */,
+				702F3745A624A2458DA1989F /* randomwalker.rs */,
+				89BAD17B2EBDA02CB58B9812 /* state.rs */,
+				E520439BE9174857B1552CB5 /* commands */,
+				20DC9170EA67614859310435 /* database */,
+				A5CB50EC64F2DA035E687D74 /* network */,
+			);
+			name = src;
+			path = ../../src;
+			sourceTree = "<group>";
+		};
+		B6A9DAC0A5C1ABF94594C5C5 /* georuggine-client */ = {
+			isa = PBXGroup;
+			children = (
+				EAC200328F186D6C511EE83C /* main.mm */,
+				DE140AD2415FCA79397F949C /* bindings */,
+			);
+			path = "georuggine-client";
+			sourceTree = "<group>";
+		};
+		DACDEC3E2F9AC2DAD3F58179 = {
+			isa = PBXGroup;
+			children = (
+				318C4976C68B8DD73FA8C1F2 /* assets */,
+				B6B8C6B7A55ED1D88DEC1A2E /* Assets.xcassets */,
+				0032851362AAF37692BEB38C /* LaunchScreen.storyboard */,
+				7ACFA9F79D06A0CFC6F63840 /* Externals */,
+				7F4E3DD56CAFC203A8867505 /* georuggine-client_iOS */,
+				9553FFA803C7D9AE09FCF1D5 /* Sources */,
+				A6EE8033C4B757B714DB1792 /* src */,
+				228A5E0EED87BDE62BB03BC0 /* Frameworks */,
+				4710817FC961D915C82F8B10 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DE140AD2415FCA79397F949C /* bindings */ = {
+			isa = PBXGroup;
+			children = (
+				18696284C73EC009AEC8F7D6 /* bindings.h */,
+			);
+			path = bindings;
+			sourceTree = "<group>";
+		};
+		E520439BE9174857B1552CB5 /* commands */ = {
+			isa = PBXGroup;
+			children = (
+				28CF8B603FFE96CED5E06E35 /* auth.rs */,
+				FE6D743F63E5675833770B7E /* drivers.rs */,
+				15DF7D2349585E352CCBBCEC /* message.rs */,
+				7E1FDBD44DC76AAFE9A6A880 /* mod.rs */,
+				F449B7205B423A78EB1A13D4 /* state.rs */,
+				6DEA89C4153468D7239866DA /* stats.rs */,
+				A24842CB931E72D4B1CEF77A /* tracking.rs */,
+				7EFAAB16FC8227B3F1E00BB8 /* trip_history.rs */,
+				D38E11656CC2D5EBFAD67BFF /* trip.rs */,
+			);
+			path = commands;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AD9E38B1F5B38692DD40C328 /* georuggine-client_iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2D5CC8687CE78EFC53D10123 /* Build configuration list for PBXNativeTarget "georuggine-client_iOS" */;
+			buildPhases = (
+				60A366F627A8AC6F2E2C8CE2 /* Build Rust Code */,
+				CD0932BBBCDBBC41C7C2AA57 /* Sources */,
+				D1A20B046C5D37671DFE4833 /* Resources */,
+				C48E80112F384ED9A0D077DA /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "georuggine-client_iOS";
+			packageProductDependencies = (
+			);
+			productName = "georuggine-client_iOS";
+			productReference = 33C9C925C0FD70E2F8BE29F2 /* georuggine-client_iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C6FF543902765375BAE58A9A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = FFDA50676A39114E440615EA /* Build configuration list for PBXProject "georuggine-client" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = DACDEC3E2F9AC2DAD3F58179;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4710817FC961D915C82F8B10 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AD9E38B1F5B38692DD40C328 /* georuggine-client_iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D1A20B046C5D37671DFE4833 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CA7EC16C41FE91348A0FF70E /* Assets.xcassets in Resources */,
+				D4C8D9585F7E879BF7810DD1 /* LaunchScreen.storyboard in Resources */,
+				EC477E8467A22C057B8F3DB3 /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		60A366F627A8AC6F2E2C8CE2 /* Build Rust Code */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust Code";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a",
+				"$(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "npm run -- tauri ios xcode-script -v --platform \"${PLATFORM_DISPLAY_NAME:?}\" --sdk-root \"${SDKROOT:?}\" --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration \"${CONFIGURATION:?}\" ${FORCE_COLOR} ${ARCHS:?}\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		CD0932BBBCDBBC41C7C2AA57 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AE5D2EB71ECFA87CDEA8889D /* main.mm in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		82671FACA9325913E94FF3F9 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = debug;
+		};
+		A5F2FBE6CB459AC76BCD9115 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "georuggine-client_iOS/georuggine-client_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "georuggine-client_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.georuggine.app;
+				PRODUCT_NAME = "GeoRuggine";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = debug;
+		};
+		DCF0A61B39A8C5C4184BCA58 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = release;
+		};
+		FF603147AEB40E524F724279 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				ARCHS = (
+					arm64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "georuggine-client_iOS/georuggine-client_iOS.entitlements";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_BITCODE = NO;
+				"EXCLUDED_ARCHS[sdk=iphoneos*]" = x86_64;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\".\"",
+				);
+				INFOPLIST_FILE = "georuggine-client_iOS/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				"LIBRARY_SEARCH_PATHS[arch=arm64]" = "$(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				"LIBRARY_SEARCH_PATHS[arch=x86_64]" = "$(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.georuggine.app;
+				PRODUCT_NAME = "GeoRuggine";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALID_ARCHS = arm64;
+			};
+			name = release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		2D5CC8687CE78EFC53D10123 /* Build configuration list for PBXNativeTarget "georuggine-client_iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5F2FBE6CB459AC76BCD9115 /* debug */,
+				FF603147AEB40E524F724279 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		FFDA50676A39114E440615EA /* Build configuration list for PBXProject "georuggine-client" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				82671FACA9325913E94FF3F9 /* debug */,
+				DCF0A61B39A8C5C4184BCA58 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = C6FF543902765375BAE58A9A /* Project object */;
+}
