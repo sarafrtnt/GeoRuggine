@@ -323,3 +323,27 @@
     max-height: 320px;
   }
 }
+
+/* Pulsante aggiornamento statistiche ADMIN */
+
+.stats-refresh-button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  background-color: #2563eb;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.stats-refresh-button:hover:not(:disabled) {
+  background-color: #1d4ed8;
+}
+
+.stats-refresh-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

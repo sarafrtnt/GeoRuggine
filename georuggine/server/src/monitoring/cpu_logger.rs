@@ -2,10 +2,7 @@ use std::time::Duration;
 
 use cpu_time::ProcessTime;
 
-use tokio::{
-    fs::OpenOptions,
-    io::AsyncWriteExt,
-};
+use tokio::{fs::OpenOptions, io::AsyncWriteExt};
 
 use chrono::Utc;
 
@@ -16,11 +13,8 @@ use chrono::Utc;
  * Le misurazioni vengono effettuate ogni 120 secondi.
  */
 pub async fn monitor_cpu_time() {
-
     // Intervallo di monitoraggio: 2 minuti.
-    let mut interval = tokio::time::interval(
-        Duration::from_secs(120)
-    );
+    let mut interval = tokio::time::interval(Duration::from_secs(120));
 
     // Il primo tick di Tokio è immediato.
     // Lo consumiamo per iniziare a misurare dal prossimo intervallo.
@@ -44,8 +38,7 @@ pub async fn monitor_cpu_time() {
         previous_cpu_time = current_cpu_time;
 
         // Tempo CPU cumulativo dall'inizio del monitoraggio.
-        let total_cpu_time =
-            current_cpu_time.duration_since(initial_cpu_time);
+        let total_cpu_time = current_cpu_time.duration_since(initial_cpu_time);
 
         // Data e ora della misurazione.
         let timestamp = Utc::now().to_rfc3339();

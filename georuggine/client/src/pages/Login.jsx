@@ -1,13 +1,20 @@
+
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+
 import { loginUser } from "../api/authApi";
-import "../styles/auth.css";
 import { useAuth } from "../context/AuthContext";
+
+import "../styles/auth.css";
 
 function Login() {
   const navigate = useNavigate();
 
-  const { refreshSession } = useAuth();
+  const {
+    refreshSession,
+    sessionExpiredMessage,
+    clearSessionExpiredMessage
+  } = useAuth();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -21,10 +28,9 @@ function Login() {
     setLoading(true);
 
     try {
-      
       await loginUser(username, password);
-      
-      // Recupera la sessione aggiornata dal backend Rust
+
+      // Recupera la sessione aggiornata dal backend Rust.
       const currentSession = await refreshSession();
 
       if (!currentSession?.authenticated) {
@@ -33,7 +39,14 @@ function Login() {
         );
       }
 
-      // Reindirizza in base al ruolo
+      /*
+       * Il nuovo login è riuscito.
+       * Il vecchio messaggio di sessione
+       * scaduta non è più necessario.
+       */
+      clearSessionExpiredMessage();
+
+      // Reindirizza in base al ruolo.
       if (currentSession.role === "ADMIN") {
         navigate("/admin");
       } else if (currentSession.role === "DRIVER") {
@@ -41,12 +54,14 @@ function Login() {
       } else {
         throw new Error("Ruolo utente non riconosciuto.");
       }
+
     } catch (err) {
       setError(
         typeof err === "string"
           ? err
           : err?.message ?? "Errore durante il login."
       );
+
     } finally {
       setLoading(false);
     }
@@ -55,33 +70,54 @@ function Login() {
   return (
     <main className="auth-page">
       <section className="auth-card">
+
         <h1>GeoRuggine</h1>
         <h2>Accedi</h2>
 
+        {sessionExpiredMessage && (
+          <p className="auth-error" role="alert">
+            {sessionExpiredMessage}
+          </p>
+        )}
+
         <form onSubmit={handleSubmit}>
-          <label htmlFor="username">Username</label>
+
+          <label htmlFor="username">
+            Username
+          </label>
+
           <input
             id="username"
             type="text"
             value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={event =>
+              setUsername(event.target.value)
+            }
             autoComplete="username"
             required
             disabled={loading}
           />
 
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">
+            Password
+          </label>
+
           <input
             id="password"
             type="password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={event =>
+              setPassword(event.target.value)
+            }
             autoComplete="current-password"
             required
             disabled={loading}
           />
 
-          <button type="submit" disabled={loading}>
+          <button
+            type="submit"
+            disabled={loading}
+          >
             {loading ? "Accesso in corso..." : "Accedi"}
           </button>
 
@@ -90,11 +126,16 @@ function Login() {
               {error}
             </p>
           )}
+
         </form>
 
         <p>
-          Non hai un account? <Link to="/register">Registrati</Link>
+          Non hai un account?{" "}
+          <Link to="/register">
+            Registrati
+          </Link>
         </p>
+
       </section>
     </main>
   );

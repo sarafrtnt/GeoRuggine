@@ -1,32 +1,18 @@
-use chrono::{
-    DateTime,
-    Utc,
-};
-use sqlx::{
-    PgPool,
-    Postgres,
-    Transaction,
-};
+use chrono::{DateTime, Utc};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::models::position::Position;
-
 
 #[derive(Clone)]
 pub struct PositionRepository {
     pool: PgPool,
 }
 
-
 impl PositionRepository {
-    pub fn new(
-        pool: PgPool,
-    ) -> Self {
-        Self {
-            pool,
-        }
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
     }
-
 
     /*
      * Salvataggio normale di una posizione.
@@ -56,12 +42,9 @@ impl PositionRepository {
         .bind(trip_id)
         .bind(latitude)
         .bind(longitude)
-        .fetch_one(
-            &self.pool
-        )
+        .fetch_one(&self.pool)
         .await
     }
-
 
     /*
      * Versione utilizzata quando il salvataggio
@@ -96,17 +79,11 @@ impl PositionRepository {
         .bind(trip_id)
         .bind(latitude)
         .bind(longitude)
-        .fetch_one(
-            &mut **transaction
-        )
+        .fetch_one(&mut **transaction)
         .await
     }
 
-
-    pub async fn find_by_trip(
-        &self,
-        trip_id: Uuid,
-    ) -> Result<Vec<Position>, sqlx::Error> {
+    pub async fn find_by_trip(&self, trip_id: Uuid) -> Result<Vec<Position>, sqlx::Error> {
         sqlx::query_as::<_, Position>(
             r#"
             SELECT
@@ -121,12 +98,9 @@ impl PositionRepository {
             "#,
         )
         .bind(trip_id)
-        .fetch_all(
-            &self.pool
-        )
+        .fetch_all(&self.pool)
         .await
     }
-
 
     pub async fn find_by_user_and_range(
         &self,
@@ -154,9 +128,7 @@ impl PositionRepository {
         .bind(user_id)
         .bind(start)
         .bind(end)
-        .fetch_all(
-            &self.pool
-        )
+        .fetch_all(&self.pool)
         .await
     }
 }

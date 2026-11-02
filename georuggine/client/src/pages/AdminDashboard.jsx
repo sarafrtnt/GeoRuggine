@@ -37,17 +37,20 @@ function AdminDashboard() {
    */
   useEffect(() => {
     let cancelled = false;
+    let requestInProgress = false;
 
-    async function loadDrivers() {
-      setLoadingDrivers(true);
-      setLoadError("");
+    async function loadDrivers(showLoading = false) {
+      // Evita richieste sovrapposte se una risposta gRPC è lenta.
+      if (requestInProgress) return;
+      requestInProgress = true;
+
+      if (showLoading) {
+        setLoadingDrivers(true);
+      }
 
       try {
         const result = await getDrivers();
-
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
 
         const list = Array.isArray(result)
           ? result
@@ -55,7 +58,9 @@ function AdminDashboard() {
 
         setDrivers(list);
         setDriversLoaded(true);
+        setLoadError("");
 
+        // Conserva la selezione finché il conducente esiste.
         setUserIdInput(currentId =>
           list.some(driver => driver.user_id === currentId)
             ? currentId
@@ -67,34 +72,33 @@ function AdminDashboard() {
             ? currentId
             : null
         );
-
       } catch (err) {
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
 
-        /*
-         * Se abbiamo già una lista caricata in memoria,
-         * la conserviamo anche quando il refresh fallisce.
-         */
+        // Conserva la lista precedentemente caricata.
         setLoadError(
           typeof err === "string"
             ? err
-            : err?.message ??
-              "Impossibile caricare i conducenti."
+            : err?.message ?? "Impossibile caricare i conducenti."
         );
-
       } finally {
-        if (!cancelled) {
-          setLoadingDrivers(false);
-        }
+        requestInProgress = false;
+        if (!cancelled) setLoadingDrivers(false);
       }
     }
 
-    loadDrivers();
+    // La prima richiesta permette anche di leggere la cache quando offline.
+    loadDrivers(true);
+
+    // La lista dei nuovi account viene aggiornata mentre la dashboard è aperta.
+    // Nessuna richiesta periodica quando sappiamo di essere offline.
+    const refreshTimer = online
+      ? setInterval(() => loadDrivers(false), 15000)
+      : null;
 
     return () => {
       cancelled = true;
+      if (refreshTimer !== null) clearInterval(refreshTimer);
     };
   }, [online, reloadKey]);
 

@@ -1,8 +1,8 @@
 use std::io::{self, Write};
 
 use argon2::{
-    password_hash::{rand_core::OsRng, PasswordHasher, SaltString},
     Argon2,
+    password_hash::{PasswordHasher, SaltString, rand_core::OsRng},
 };
 
 use sqlx::PgPool;
@@ -15,8 +15,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
 
     // Recupera la configurazione del database.
-    let database_url = std::env::var("DATABASE_URL")
-        .expect("Variabile DATABASE_URL non configurata");
+    let database_url =
+        std::env::var("DATABASE_URL").expect("Variabile DATABASE_URL non configurata");
 
     // Stabilisce la connessione con PostgreSQL.
     let pool = PgPool::connect(&database_url).await?;
@@ -47,8 +47,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Richiede una seconda volta la password per evitare errori.
-    let password_confirmation =
-        rpassword::prompt_password("Conferma password ADMIN: ")?;
+    let password_confirmation = rpassword::prompt_password("Conferma password ADMIN: ")?;
 
     if password != password_confirmation {
         return Err("Le password non coincidono".into());
@@ -68,11 +67,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .create_admin(username, &password_hash)
         .await?;
 
-    println!(
-        "Account ADMIN '{}' creato correttamente!",
-        admin.username
-    );
-
+    println!("Account ADMIN '{}' creato correttamente!", admin.username);
 
     Ok(())
 }

@@ -1,21 +1,15 @@
-
 use proto::georuggine::GetDriversRequest;
 use serde::Serialize;
 use tauri::State;
 use tonic::{Code, Request};
 
-use crate::{
-    database::connection::CachedDriver,
-    state::AppState,
-};
-
+use crate::{database::connection::CachedDriver, state::AppState};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DriverResult {
     pub user_id: String,
     pub username: String,
 }
-
 
 impl From<CachedDriver> for DriverResult {
     fn from(driver: CachedDriver) -> Self {
@@ -26,7 +20,6 @@ impl From<CachedDriver> for DriverResult {
     }
 }
 
-
 impl From<&DriverResult> for CachedDriver {
     fn from(driver: &DriverResult) -> Self {
         Self {
@@ -35,7 +28,6 @@ impl From<&DriverResult> for CachedDriver {
         }
     }
 }
-
 
 /*
  * Recupera l'elenco dei conducenti dalla cache Sled.
@@ -50,23 +42,15 @@ async fn load_cached_drivers(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
     let cached = database.load_drivers(admin_username)?;
 
-    let drivers = cached.ok_or_else(|| {
-        "Nessun elenco conducenti salvato sul dispositivo."
-            .to_string()
-    })?;
+    let drivers =
+        cached.ok_or_else(|| "Nessun elenco conducenti salvato sul dispositivo.".to_string())?;
 
-    Ok(drivers
-        .into_iter()
-        .map(DriverResult::from)
-        .collect())
+    Ok(drivers.into_iter().map(DriverResult::from).collect())
 }
-
 
 /*
  * Memorizza l'elenco ricevuto dal server.
@@ -80,18 +64,12 @@ async fn save_cached_drivers(
 
     let database = database
         .as_ref()
-        .ok_or_else(|| {
-            "Database locale non inizializzato".to_string()
-        })?;
+        .ok_or_else(|| "Database locale non inizializzato".to_string())?;
 
-    let cached: Vec<CachedDriver> = drivers
-        .iter()
-        .map(CachedDriver::from)
-        .collect();
+    let cached: Vec<CachedDriver> = drivers.iter().map(CachedDriver::from).collect();
 
     database.save_drivers(admin_username, &cached)
 }
-
 
 /*
  * GET_DRIVERS
@@ -109,43 +87,31 @@ async fn save_cached_drivers(
  * sostituiti con dati locali.
  */
 #[tauri::command]
-pub async fn get_drivers(
-    state: State<'_, AppState>,
-) -> Result<Vec<DriverResult>, String> {
+pub async fn get_drivers(state: State<'_, AppState>) -> Result<Vec<DriverResult>, String> {
     let (token, username) = {
         let client_state = state.client.lock().await;
 
         let token = client_state
             .token
             .clone()
-            .ok_or_else(|| {
-                "Utente non autenticato".to_string()
-            })?;
+            .ok_or_else(|| "Utente non autenticato".to_string())?;
 
         let username = client_state
             .username
             .clone()
-            .ok_or_else(|| {
-                "Username non disponibile".to_string()
-            })?;
+            .ok_or_else(|| "Username non disponibile".to_string())?;
 
         let role = client_state
             .role
             .as_deref()
-            .ok_or_else(|| {
-                "Ruolo utente non disponibile".to_string()
-            })?;
+            .ok_or_else(|| "Ruolo utente non disponibile".to_string())?;
 
         if !role.eq_ignore_ascii_case("ADMIN") {
-            return Err(
-                "Solo gli ADMIN possono consultare i conducenti."
-                    .to_string()
-            );
+            return Err("Solo gli ADMIN possono consultare i conducenti.".to_string());
         }
 
         (token, username)
     };
-
 
     /*
      * Recupera il client di rete senza mantenere
@@ -156,22 +122,16 @@ pub async fn get_drivers(
         network_guard.clone()
     };
 
-
     let Some(network) = network else {
         return load_cached_drivers(&state, &username).await;
     };
 
-
     let mut client = network.authenticated_client(&token)?;
-
 
     /*
      * Richiesta online.
      */
-    let response = client
-        .get_drivers(Request::new(GetDriversRequest {}))
-        .await;
-
+    let response = client.get_drivers(Request::new(GetDriversRequest {})).await;
 
     match response {
         Ok(response) => {
@@ -190,6 +150,15 @@ pub async fn get_drivers(
                 })
                 .collect();
 
+            // Una risposta della vecchia sessione non deve aggiornare la nuova UI/cache.
+            let _session_guard = state.session_transition.lock().await;
+            {
+                let current = state.client.lock().await;
+                if current.token.as_deref() != Some(token.as_str()) {
+                    return Err("Sessione cambiata durante il recupero dei conducenti".to_string());
+                }
+            }
+
             /*
              * Persistiamo i dati prima di restituirli
              * all'interfaccia React.
@@ -198,28 +167,14 @@ pub async fn get_drivers(
              * i dati ottenuti dal server rimangono
              * comunque utilizzabili online.
              */
-            if let Err(error) = save_cached_drivers(
-                &state,
-                &username,
-                &drivers,
-            )
-            .await
-            {
-                log::error!(
-                    "Errore salvataggio cache conducenti: {}",
-                    error
-                );
+            if let Err(error) = save_cached_drivers(&state, &username, &drivers).await {
+                log::error!("Errore salvataggio cache conducenti: {}", error);
             }
 
             Ok(drivers)
         }
 
-        Err(status)
-            if matches!(
-                status.code(),
-                Code::Unavailable | Code::DeadlineExceeded
-            ) =>
-        {
+        Err(status) if matches!(status.code(), Code::Unavailable | Code::DeadlineExceeded) => {
             /*
              * Server non raggiungibile:
              * utilizziamo l'ultima lista salvata.
