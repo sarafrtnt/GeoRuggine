@@ -1,32 +1,18 @@
-use chrono::{
-    DateTime,
-    Utc,
-};
-use sqlx::{
-    PgPool,
-    Postgres,
-    Transaction,
-};
+use chrono::{DateTime, Utc};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::models::status_event::StatusEvent;
-
 
 #[derive(Clone)]
 pub struct StatusRepository {
     pool: PgPool,
 }
 
-
 impl StatusRepository {
-    pub fn new(
-        pool: PgPool,
-    ) -> Self {
-        Self {
-            pool,
-        }
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
     }
-
 
     /*
      * Salvataggio normale di uno status event.
@@ -52,12 +38,9 @@ impl StatusRepository {
         )
         .bind(trip_id)
         .bind(status)
-        .fetch_one(
-            &self.pool
-        )
+        .fetch_one(&self.pool)
         .await
     }
-
 
     /*
      * Versione utilizzata all'interno
@@ -85,17 +68,11 @@ impl StatusRepository {
         )
         .bind(trip_id)
         .bind(status)
-        .fetch_one(
-            &mut **transaction
-        )
+        .fetch_one(&mut **transaction)
         .await
     }
 
-
-    pub async fn find_by_trip(
-        &self,
-        trip_id: Uuid,
-    ) -> Result<Vec<StatusEvent>, sqlx::Error> {
+    pub async fn find_by_trip(&self, trip_id: Uuid) -> Result<Vec<StatusEvent>, sqlx::Error> {
         sqlx::query_as::<_, StatusEvent>(
             r#"
             SELECT
@@ -109,12 +86,9 @@ impl StatusRepository {
             "#,
         )
         .bind(trip_id)
-        .fetch_all(
-            &self.pool
-        )
+        .fetch_all(&self.pool)
         .await
     }
-
 
     pub async fn find_by_user_and_range(
         &self,
@@ -141,9 +115,7 @@ impl StatusRepository {
         .bind(user_id)
         .bind(start)
         .bind(end)
-        .fetch_all(
-            &self.pool
-        )
+        .fetch_all(&self.pool)
         .await
     }
 }

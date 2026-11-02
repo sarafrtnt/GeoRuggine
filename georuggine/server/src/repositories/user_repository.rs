@@ -13,18 +13,15 @@ pub struct DriverInfo {
     pub username: String,
 }
 
-
 #[derive(Clone)]
 pub struct UserRepository {
     pool: PgPool,
 }
 
-
 impl UserRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-
 
     /*
      * Crea un normale utente DRIVER.
@@ -58,7 +55,6 @@ impl UserRepository {
         .await
     }
 
-
     // Crea un account ADMIN tramite provisioning riservato.
     // Non viene richiamato dalla registrazione pubblica.
     pub async fn create_admin(
@@ -88,14 +84,10 @@ impl UserRepository {
         .await
     }
 
-
     /*
      * Cerca un utente tramite username.
      */
-    pub async fn find_by_username(
-        &self,
-        username: &str,
-    ) -> Result<Option<User>, sqlx::Error> {
+    pub async fn find_by_username(&self, username: &str) -> Result<Option<User>, sqlx::Error> {
         sqlx::query_as::<_, User>(
             r#"
             SELECT
@@ -113,7 +105,6 @@ impl UserRepository {
         .await
     }
 
-
     /*
      * Cerca un utente tramite UUID.
      *
@@ -121,10 +112,7 @@ impl UserRepository {
      * esplicitamente che il destinatario di un direct
      * message esista.
      */
-    pub async fn find_by_id(
-        &self,
-        user_id: uuid::Uuid,
-    ) -> Result<Option<User>, sqlx::Error> {
+    pub async fn find_by_id(&self, user_id: uuid::Uuid) -> Result<Option<User>, sqlx::Error> {
         sqlx::query_as::<_, User>(
             r#"
             SELECT
@@ -146,9 +134,7 @@ impl UserRepository {
      * Restituisce i conducenti registrati in ordine alfabetico.
      * L'autorizzazione ADMIN deve essere verificata dal controller RPC.
      */
-    pub async fn get_drivers(
-        &self,
-    ) -> Result<Vec<DriverInfo>, sqlx::Error> {
+    pub async fn get_drivers(&self) -> Result<Vec<DriverInfo>, sqlx::Error> {
         sqlx::query_as::<_, DriverInfo>(
             r#"
             SELECT
@@ -162,5 +148,4 @@ impl UserRepository {
         .fetch_all(&self.pool)
         .await
     }
-
 }

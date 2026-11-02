@@ -40,31 +40,20 @@ impl MovementStats {
  * - longitudine;
  * - raggio medio terrestre.
  */
-pub fn haversine_distance_km(
-    first: &PositionSample,
-    second: &PositionSample,
-) -> f64 {
+pub fn haversine_distance_km(first: &PositionSample, second: &PositionSample) -> f64 {
     let earth_radius_km = 6371.0_f64;
 
     let lat1 = first.lat.to_radians();
     let lat2 = second.lat.to_radians();
 
-    let delta_lat =
-        (second.lat - first.lat).to_radians();
+    let delta_lat = (second.lat - first.lat).to_radians();
 
-    let delta_long =
-        (second.long - first.long).to_radians();
+    let delta_long = (second.long - first.long).to_radians();
 
-    let a =
-        (delta_lat / 2.0).sin().powi(2)
-        + lat1.cos()
-            * lat2.cos()
-            * (delta_long / 2.0).sin().powi(2);
+    let a = (delta_lat / 2.0).sin().powi(2)
+        + lat1.cos() * lat2.cos() * (delta_long / 2.0).sin().powi(2);
 
-    let c =
-        2.0 * a.sqrt().atan2(
-            (1.0 - a).sqrt()
-        );
+    let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
 
     earth_radius_km * c
 }
@@ -76,17 +65,10 @@ pub fn haversine_distance_km(
  * La distanza totale è ottenuta sommando la distanza
  * tra ogni coppia di posizioni consecutive.
  */
-pub fn total_distance_km(
-    positions: &[PositionSample],
-) -> f64 {
+pub fn total_distance_km(positions: &[PositionSample]) -> f64 {
     positions
         .windows(2)
-        .map(|pair| {
-            haversine_distance_km(
-                &pair[0],
-                &pair[1],
-            )
-        })
+        .map(|pair| haversine_distance_km(&pair[0], &pair[1]))
         .sum()
 }
 
@@ -101,10 +83,7 @@ pub fn total_distance_km(
  *
  * velocità media = distanza totale / ore di movimento
  */
-pub fn average_speed_kmh(
-    total_distance_km: f64,
-    movement_duration_secs: u64,
-) -> f64 {
+pub fn average_speed_kmh(total_distance_km: f64, movement_duration_secs: u64) -> f64 {
     /*
      * Evitiamo una divisione per zero nel caso in cui
      * non sia stato registrato alcun tempo in movimento.
@@ -113,8 +92,7 @@ pub fn average_speed_kmh(
         return 0.0;
     }
 
-    let movement_duration_hours =
-        movement_duration_secs as f64 / 3600.0;
+    let movement_duration_hours = movement_duration_secs as f64 / 3600.0;
 
     total_distance_km / movement_duration_hours
 }
@@ -127,43 +105,22 @@ mod tests {
     fn empty_stats_are_zeroed() {
         let stats = MovementStats::empty();
 
-        assert_eq!(
-            stats.total_distance_km,
-            0.0
-        );
+        assert_eq!(stats.total_distance_km, 0.0);
 
-        assert_eq!(
-            stats.average_speed_kmh,
-            0.0
-        );
+        assert_eq!(stats.average_speed_kmh, 0.0);
 
-        assert_eq!(
-            stats.movement_duration_secs,
-            0
-        );
+        assert_eq!(stats.movement_duration_secs, 0);
 
-        assert_eq!(
-            stats.pause_duration_secs,
-            0
-        );
+        assert_eq!(stats.pause_duration_secs, 0);
     }
 
     #[test]
     fn time_range_variants_are_distinct() {
-        assert_ne!(
-            TimeRange::Day,
-            TimeRange::Week
-        );
+        assert_ne!(TimeRange::Day, TimeRange::Week);
 
-        assert_ne!(
-            TimeRange::Week,
-            TimeRange::Month
-        );
+        assert_ne!(TimeRange::Week, TimeRange::Month);
 
-        assert_ne!(
-            TimeRange::Day,
-            TimeRange::Month
-        );
+        assert_ne!(TimeRange::Day, TimeRange::Month);
     }
 
     #[test]
@@ -174,20 +131,11 @@ mod tests {
             timestamp: 1_700_000_000,
         };
 
-        assert_eq!(
-            sample.lat,
-            45.0703
-        );
+        assert_eq!(sample.lat, 45.0703);
 
-        assert_eq!(
-            sample.long,
-            7.6869
-        );
+        assert_eq!(sample.long, 7.6869);
 
-        assert_eq!(
-            sample.timestamp,
-            1_700_000_000
-        );
+        assert_eq!(sample.timestamp, 1_700_000_000);
     }
 
     #[test]
@@ -204,15 +152,9 @@ mod tests {
             timestamp: 1_700_000_030,
         };
 
-        let distance =
-            haversine_distance_km(
-                &p1,
-                &p2,
-            );
+        let distance = haversine_distance_km(&p1, &p2);
 
-        assert!(
-            distance.abs() < 0.000001
-        );
+        assert!(distance.abs() < 0.000001);
     }
 
     #[test]
@@ -229,15 +171,9 @@ mod tests {
             timestamp: 1_700_000_030,
         };
 
-        let distance =
-            haversine_distance_km(
-                &p1,
-                &p2,
-            );
+        let distance = haversine_distance_km(&p1, &p2);
 
-        assert!(
-            distance > 0.0
-        );
+        assert!(distance > 0.0);
     }
 
     #[test]
@@ -246,28 +182,20 @@ mod tests {
 
         let distance = total_distance_km(&positions);
 
-        assert_eq!(
-            distance,
-            0.0
-        );
+        assert_eq!(distance, 0.0);
     }
 
     #[test]
     fn total_distance_is_zero_with_one_position() {
-        let positions = vec![
-            PositionSample {
-                lat: 45.0703,
-                long: 7.6869,
-                timestamp: 1_700_000_000,
-            },
-        ];
+        let positions = vec![PositionSample {
+            lat: 45.0703,
+            long: 7.6869,
+            timestamp: 1_700_000_000,
+        }];
 
         let distance = total_distance_km(&positions);
 
-        assert_eq!(
-            distance,
-            0.0
-        );
+        assert_eq!(distance, 0.0);
     }
 
     #[test]
@@ -290,35 +218,19 @@ mod tests {
             },
         ];
 
-        let expected =
-            haversine_distance_km(
-                &positions[0],
-                &positions[1],
-            )
-            + haversine_distance_km(
-                &positions[1],
-                &positions[2],
-            );
+        let expected = haversine_distance_km(&positions[0], &positions[1])
+            + haversine_distance_km(&positions[1], &positions[2]);
 
         let distance = total_distance_km(&positions);
 
-        assert!(
-            (distance - expected).abs() < 0.000001
-        );
+        assert!((distance - expected).abs() < 0.000001);
     }
 
     #[test]
     fn average_speed_is_zero_when_movement_duration_is_zero() {
-        let speed =
-            average_speed_kmh(
-                10.0,
-                0,
-            );
+        let speed = average_speed_kmh(10.0, 0);
 
-        assert_eq!(
-            speed,
-            0.0
-        );
+        assert_eq!(speed, 0.0);
     }
 
     #[test]
@@ -327,14 +239,8 @@ mod tests {
          * 60 km percorsi in 2 ore di movimento
          * devono produrre una velocità media di 30 km/h.
          */
-        let speed =
-            average_speed_kmh(
-                60.0,
-                7200,
-            );
+        let speed = average_speed_kmh(60.0, 7200);
 
-        assert!(
-            (speed - 30.0).abs() < 0.000001
-        );
+        assert!((speed - 30.0).abs() < 0.000001);
     }
 }

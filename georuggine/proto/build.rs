@@ -5,12 +5,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     config.protoc_executable(protoc_path);
 
-    tonic_prost_build::configure()
-        .compile_with_config(
-            config,
-            &["proto/georuggine.proto"],
-            &["proto"],
-        )?;
+    tonic_prost_build::configure().compile_with_config(
+        config,
+        &["proto/georuggine.proto"],
+        &["proto"],
+    )?;
 
     Ok(())
 }

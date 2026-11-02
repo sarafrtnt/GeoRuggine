@@ -1,21 +1,17 @@
-
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::models::message::Message;
-
 
 #[derive(Clone)]
 pub struct MessageRepository {
     pool: PgPool,
 }
 
-
 impl MessageRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-
 
     /*
      * Messaggio DRIVER -> server.
@@ -53,7 +49,6 @@ impl MessageRepository {
         .await
     }
 
-
     /*
      * Messaggio diretto server -> DRIVER.
      *
@@ -90,7 +85,6 @@ impl MessageRepository {
         .await
     }
 
-
     /*
      * Broadcast server -> tutti.
      *
@@ -98,10 +92,7 @@ impl MessageRepository {
      * receiver_id = NULL
      * is_broadcast = true
      */
-    pub async fn create_broadcast_message(
-        &self,
-        content: &str,
-    ) -> Result<Message, sqlx::Error> {
+    pub async fn create_broadcast_message(&self, content: &str) -> Result<Message, sqlx::Error> {
         sqlx::query_as::<_, Message>(
             r#"
             INSERT INTO message (
@@ -125,7 +116,6 @@ impl MessageRepository {
         .await
     }
 
-
     /*
      * Cronologia completa del singolo DRIVER.
      *
@@ -136,10 +126,7 @@ impl MessageRepository {
      *
      * Non espone messaggi privati di altri DRIVER.
      */
-    pub async fn find_for_user(
-        &self,
-        user_id: Uuid,
-    ) -> Result<Vec<Message>, sqlx::Error> {
+    pub async fn find_for_user(&self, user_id: Uuid) -> Result<Vec<Message>, sqlx::Error> {
         sqlx::query_as::<_, Message>(
             r#"
             SELECT
@@ -161,7 +148,6 @@ impl MessageRepository {
         .await
     }
 
-
     /*
      * Archivio completo della messaggistica ADMIN.
      *
@@ -176,9 +162,7 @@ impl MessageRepository {
      * Manteniamo il nome del metodo per compatibilità
      * con MessageService e il controller esistenti.
      */
-    pub async fn find_messages_to_server(
-        &self,
-    ) -> Result<Vec<Message>, sqlx::Error> {
+    pub async fn find_messages_to_server(&self) -> Result<Vec<Message>, sqlx::Error> {
         sqlx::query_as::<_, Message>(
             r#"
             SELECT
