@@ -1,11 +1,9 @@
-use std::collections::HashMap;
-
 use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
 use uuid::Uuid;
 
 use crate::{
     domain::stats::{
-        MovementStats, PositionSample, TimeRange, average_speed_kmh, total_distance_km,
+        MovementStats, PositionSample, TimeRange, average_speed_kmh,
     },
     models::{position::Position, status_event::StatusEvent, trip::Trip},
     repositories::{
@@ -109,7 +107,19 @@ impl StatsService {
          *
          * Per questo raggruppiamo prima per trip_id.
          */
-        let total_distance = Self::calculate_total_distance(&positions);
+        // Le posizioni nel range sono usate per la traiettoria mostrata al client.
+        // Per la distanza recuperiamo anche i campioni immediatamente ai lati
+        // dei confini temporali: un tratto che attraversa la mezzanotte non
+        // deve scomparire dal totale del giorno.
+        let mut total_distance = 0.0;
+        for trip in &trips {
+            let trip_positions = self.position_repository.find_by_trip(trip.id).await?;
+            total_distance += Self::calculate_trip_distance_between(
+                &trip_positions,
+                start.max(trip.start_time),
+                end.min(trip.end_time.unwrap_or_else(Utc::now)),
+            );
+        }
 
         /*
          * Movimento e pause vengono ricavati
@@ -197,29 +207,57 @@ impl StatsService {
     }
 
     /*
-     * Calcola la distanza totale senza
-     * collegare tra loro trip differenti.
+     * Calcola la distanza relativa a una finestra temporale per un solo trip.
+     *
+     * Ogni segmento tra due campioni e' distribuito proporzionalmente al
+     * tempo di sovrapposizione con la finestra [start, end). Questa e' una
+     * stima lineare: non inventiamo nuove coordinate e la somma di due giorni
+     * contigui coincide con quella del periodo complessivo.
+     *
+     * Non colleghiamo mai le posizioni di trip differenti. Campioni con
+     * timestamp uguali o invertiti non consentono una ripartizione temporale
+     * affidabile e vengono ignorati ai fini del singolo segmento.
      */
-    fn calculate_total_distance(positions: &[Position]) -> f64 {
-        let mut positions_by_trip: HashMap<Uuid, Vec<PositionSample>> = HashMap::new();
-
-        for position in positions {
-            positions_by_trip
-                .entry(position.trip_id)
-                .or_default()
-                .push(PositionSample {
-                    lat: position.latitude,
-
-                    long: position.longitude,
-
-                    timestamp: position.created_at.timestamp(),
-                });
+    fn calculate_trip_distance_between(
+        positions: &[Position],
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> f64 {
+        if end <= start {
+            return 0.0;
         }
 
-        positions_by_trip
-            .values()
-            .map(|trip_positions| total_distance_km(trip_positions))
-            .sum()
+        positions.windows(2).map(|pair| {
+            let first = &pair[0];
+            let second = &pair[1];
+            let total_millis = (second.created_at - first.created_at).num_milliseconds();
+            if total_millis <= 0 {
+                return 0.0;
+            }
+
+            let overlap_start = first.created_at.max(start);
+            let overlap_end = second.created_at.min(end);
+            if overlap_end <= overlap_start {
+                return 0.0;
+            }
+
+            let overlap_millis = (overlap_end - overlap_start).num_milliseconds();
+            let first_sample = PositionSample {
+                lat: first.latitude,
+                long: first.longitude,
+                timestamp: first.created_at.timestamp(),
+            };
+            let second_sample = PositionSample {
+                lat: second.latitude,
+                long: second.longitude,
+                timestamp: second.created_at.timestamp(),
+            };
+            let distance = crate::domain::stats::haversine_distance_km(
+                &first_sample,
+                &second_sample,
+            );
+            distance * (overlap_millis as f64 / total_millis as f64)
+        }).sum()
     }
 
     /*
@@ -463,5 +501,61 @@ mod duration_tests {
     fn stopped_interval_remains_pause_after_range_starts() {
         let events = vec![event("MOVING", 0), event("STOPPED", 480)];
         assert_eq!(StatsService::calculate_trip_durations(&events, at(500), at(650)), (0, 150));
+    }
+}
+
+#[cfg(test)]
+mod boundary_distance_tests {
+    use super::*;
+
+    fn time(seconds: i64) -> DateTime<Utc> {
+        Utc.timestamp_opt(1_700_000_000 + seconds, 0).single().unwrap()
+    }
+
+    fn sample(trip_id: Uuid, seconds: i64, lat: f64) -> Position {
+        Position {
+            id: Uuid::new_v4(),
+            trip_id,
+            latitude: lat,
+            longitude: 7.0,
+            created_at: time(seconds),
+        }
+    }
+
+    #[test]
+    fn crossing_midnight_splits_distance_between_days() {
+        let trip = Uuid::new_v4();
+        let points = vec![sample(trip, 0, 45.0), sample(trip, 60, 45.006)];
+        let before = StatsService::calculate_trip_distance_between(&points, time(0), time(30));
+        let after = StatsService::calculate_trip_distance_between(&points, time(30), time(60));
+        let whole = StatsService::calculate_trip_distance_between(&points, time(0), time(60));
+        assert!(whole > 0.0);
+        assert!((before - after).abs() < 1e-9);
+        assert!((before + after - whole).abs() < 1e-9);
+    }
+
+    #[test]
+    fn distance_window_outside_trip_is_zero() {
+        let trip = Uuid::new_v4();
+        let points = vec![sample(trip, 0, 45.0), sample(trip, 60, 45.006)];
+        assert_eq!(StatsService::calculate_trip_distance_between(&points, time(100), time(160)), 0.0);
+        assert_eq!(StatsService::calculate_trip_distance_between(&points, time(-60), time(-1)), 0.0);
+    }
+
+    #[test]
+    fn equal_timestamps_do_not_create_phantom_distance() {
+        let trip = Uuid::new_v4();
+        let points = vec![sample(trip, 0, 45.0), sample(trip, 0, 45.006)];
+        assert_eq!(StatsService::calculate_trip_distance_between(&points, time(-10), time(10)), 0.0);
+    }
+
+    #[test]
+    fn multiple_segments_split_additively_across_boundary() {
+        let trip = Uuid::new_v4();
+        let points = vec![sample(trip, 0, 45.0), sample(trip, 60, 45.006), sample(trip, 120, 45.012)];
+        let before = StatsService::calculate_trip_distance_between(&points, time(0), time(75));
+        let after = StatsService::calculate_trip_distance_between(&points, time(75), time(120));
+        let whole = StatsService::calculate_trip_distance_between(&points, time(0), time(120));
+        assert!((before + after - whole).abs() < 1e-9);
     }
 }
