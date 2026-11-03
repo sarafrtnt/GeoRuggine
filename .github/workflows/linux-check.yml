@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - sara
+      - claudia
 jobs:
   linux-check:
     runs-on: ubuntu-22.04
