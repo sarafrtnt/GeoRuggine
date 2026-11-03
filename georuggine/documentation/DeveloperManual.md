@@ -120,7 +120,7 @@ GeoRuggine è progettato per essere eseguito su più piattaforme grazie all'util
 
 - **Windows**: compilazione ed esecuzione dell'applicazione desktop verificate.
 - **Android**: esecuzione del client verificata tramite emulatore Android.
-- **Linux e macOS**: compilazione del progetto verificata tramite workflow GitHub Actions.
+- **Linux e macOS**: compilazione del progetto verificata tramite workflow GitHub Actions. (TODO MANCA CLAUDIA!!!!)
 
 La configurazione del client tiene conto delle differenze tra le piattaforme, in particolare per quanto riguarda l'indirizzo del server gRPC e le autorizzazioni di rete richieste su Android.
 
