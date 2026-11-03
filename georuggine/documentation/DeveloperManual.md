@@ -6,22 +6,7 @@
 
 GeoRuggine utilizza un'architettura client/server con comunicazione gRPC asincrona, implementata in Rust mediante Tonic.
 
-```text
-
-┌─────────────────────┐                 ┌─────────────────────┐
-│  georuggine-client  │◄───── gRPC ────►│  georuggine-server  │
-└─────────────────────┘                 └─────────────────────┘
-          │                                       │
-          │ utilizza                     utilizza │
-          ▼                                       ▼
-          └──────────────────┬────────────────────┘
-                             │
-                             ▼
-                     ┌───────────────┐
-                     │     proto     │
-                     └───────────────┘
-
-```
+![Architettura basica manuale progettista](./images/Georuggine_Architettura_DeveloperManual.png)
 
 ### Crates
 
@@ -118,11 +103,12 @@ Il client implementa inoltre un meccanismo di riconnessione automatica in caso d
 
 GeoRuggine è progettato per essere eseguito su più piattaforme grazie all'utilizzo di Rust e del framework Tauri.
 
-- **Windows**: compilazione ed esecuzione dell'applicazione desktop verificate.
-- **Android**: esecuzione del client verificata tramite emulatore Android.
-- **Linux e macOS**: compilazione del progetto verificata tramite workflow GitHub Actions. (TODO MANCA CLAUDIA!!!!)
+- **Windows**: compilazione ed esecuzione dell'applicazione desktop verificate e tramite workflow GitHub Actions.
+- **Android**: esecuzione del client verificata tramite emulatore Android Medium_Phone_API_37.0 (Android API 37, x86_64) e tramite workflow GitHub Actions.
+- **MacOS**: compilazione ed esecuzione dell'applicazione desktop verificate e tramite workflow GitHub Actions.
+- **iOS**: esecuzione del client verificata tramite simulatore iPhone 17 (iOS 27.2).
+- **Linux**: compilazione del progetto verificata tramite workflow GitHub Actions.
 
-La configurazione del client tiene conto delle differenze tra le piattaforme, in particolare per quanto riguarda l'indirizzo del server gRPC e le autorizzazioni di rete richieste su Android.
 
 ## Build e Test
 
