@@ -1,75 +1,177 @@
+
 # GeoRuggine — Test e verifiche
 
-**Gruppo G28 · API Programming · novembre 2026**
+**Gruppo G28 · API Programming**
 
-Questo documento distingue i test Rust eseguiti automaticamente, le prove manuali osservate durante lo sviluppo e i limiti delle verifiche. Non è un certificato di copertura completa o di idoneità per la distribuzione pubblica.
+Questo documento raccoglie i test automatici Rust, le verifiche funzionali manuali effettuate sulle diverse piattaforme e i controlli di compilazione tramite GitHub Actions.
+
+I risultati riportati si riferiscono alle prove effettivamente svolte e non costituiscono una certificazione di copertura completa o di idoneità alla distribuzione pubblica.
 
 ## 1. Ambiente delle prove
 
-- Server Rust/Tonic gRPC con PostgreSQL in Docker, porta di sviluppo `50051`.
-- Client desktop Windows Tauri release, utilizzato con ruolo ADMIN.
-- Client Android APK release x86_64 firmato con debug keystore, installato su emulatore `Medium_Phone_API_37.0` e utilizzato con ruolo DRIVER.
-- macOS e iOS: avvio delle applicazioni verificato da Claudia sul Mac; non è disponibile un elenco dettagliato delle prove funzionali svolte su queste piattaforme.
-- GitHub Actions: compilazione macOS e Linux riferita dal gruppo; risultati e nomi dei workflow da verificare nella directory aggiornata `.github/workflows/` e nella scheda Actions.
+L'ambiente di test comprende:
 
-## 2. Test automatici
+- **Backend:** server Rust/Tokio con comunicazione gRPC tramite Tonic.
+- **Database server:** PostgreSQL eseguito tramite Docker Compose.
+- **Client:** applicazione React/Tauri 2 con componenti Rust.
+- **Tracking:** generazione di coordinate simulate tramite RandomWalker.
+- **Comunicazione:** porta gRPC di sviluppo `50051`.
 
-Eseguire, dalla radice del repository, con eventuali processi `server.exe` chiusi se bloccano la ricompilazione:
+Le verifiche sono state effettuate nei seguenti ambienti:
+
+| Piattaforma | Ambiente di test | Tipologia |
+|---|---|---|
+| **Windows** | Client desktop Tauri release | Test funzionali locali |
+| **Android** | APK release x86_64, emulatore Medium_Phone_API_37.0 | Test funzionali locali |
+| **MacOS** | Applicazione desktop GeoRuggine.app in versione release | Test funzionali end-to-end |
+| **iOS** | Simulatore iPhone 17, iOS 27.2, Xcode 27.2 | Test funzionali end-to-end su build di sviluppo |
+| **Linux** | Runner GitHub Actions Ubuntu 22.04 | Verifiche di compilazione |
+
+Sono state inoltre eseguite verifiche automatiche di compilazione tramite GitHub Actions su **Windows, Android, MacOS e Linux**.
+ 
+## 2. Verifiche funzionali manuali
+
+I test funzionali sono stati effettuati su **Windows, Android, MacOS e iOS**, utilizzando build desktop release e applicazioni mobili eseguite su emulatore o simulatore.
+
+Gli scenari sono raggruppati per area funzionale.
+
+### 2.1 Avvio e autenticazione
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T01 | Compilazione e avvio dell'applicazione | Windows, Android, MacOS, iOS | Superato |
+| T02 | Autenticazione con credenziali DRIVER | Windows, Android, MacOS, iOS | Superato |
+| T03 | Autenticazione con credenziali ADMIN | Windows, Android, MacOS, iOS | Superato |
+| T04 | Accesso alla dashboard corrispondente al ruolo | Windows, Android, MacOS, iOS | Superato |
+| T05 | Registrazione di un nuovo account DRIVER | Windows, Android, MacOS, iOS | Superato |
+| T06 | Rifiuto di credenziali di autenticazione errate | Windows, Android, MacOS, iOS | Superato |
+| T07 | Logout e successiva autenticazione | Windows, Android, MacOS, iOS | Superato |
+| T08 | Separazione delle funzionalità DRIVER e ADMIN nell'interfaccia | Windows, Android, MacOS, iOS | Superato |
+| T09 | Creazione di un account ADMIN tramite provisioning del server | Windows, MacOS, iOS | Superato |
+
+### 2.2 Tracking e gestione dei viaggi
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T10 | Avvio di un nuovo viaggio tramite StartTrip | Windows, Android, MacOS, iOS | Superato |
+| T11 | Passaggio allo stato MOVING durante il tracking | Windows, Android, MacOS, iOS | Superato |
+| T12 | Generazione periodica delle coordinate GPS simulate tramite RandomWalker | Windows, Android, MacOS, iOS | Superato |
+| T13 | Visualizzazione delle posizioni e della traiettoria del viaggio | Windows, Android, MacOS, iOS | Superato |
+| T14 | Terminazione del viaggio tramite EndTrip | Windows, Android, MacOS, iOS | Superato |
+| T15 | Arresto del tracking e aggiornamento dello stato dopo EndTrip | Windows, Android, MacOS, iOS | Superato |
+| T16 | Transizione automatica MOVING → STOPPED dopo 180 secondi senza movimento | Windows, Android | Superato |
+| T17 | Ripresa del movimento con transizione STOPPED → MOVING | Windows, Android | Superato |
+| T18 | Recupero di un viaggio attivo dopo la chiusura e riapertura del client | Windows, Android, MacOS, iOS | Superato |
+| T19 | Ripresa automatica della generazione delle posizioni dopo il recupero del viaggio | Windows, Android, MacOS, iOS | Superato |
+| T20 | Aggiornamento dei pulsanti e dello stato della dashboard in base al viaggio | Windows, Android, MacOS, iOS | Superato |
+
+
+### 2.3 Statistiche e storico dei viaggi
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T21 | Consultazione delle statistiche personali DRIVER | Windows, Android, MacOS, iOS | Superato |
+| T22 | Visualizzazione della distanza totale e della velocità media | Windows, Android, MacOS, iOS | Superato |
+| T23 | Visualizzazione dei tempi di movimento e pausa | Windows, Android, MacOS, iOS | Superato |
+| T24 | Aggiornamento delle statistiche durante il tracking | Windows, Android, MacOS, iOS | Superato |
+| T25 | Aggiornamento delle statistiche dopo la terminazione del viaggio | Windows, Android, MacOS, iOS | Superato |
+| T26 | Aggiornamento in tempo reale delle statistiche ADMIN tramite gRPC | Android DRIVER → Windows ADMIN | Superato |
+| T27 | Consultazione dello storico dei viaggi conclusi | Windows, Android, MacOS, iOS | Superato |
+| T28 | Visualizzazione dei dettagli e delle posizioni di un viaggio concluso | Windows, Android, MacOS, iOS | Superato |
+| T29 | Consultazione della traiettoria di un viaggio precedentemente registrato | Windows, Android, MacOS, iOS | Superato |
+| T30 | Persistenza dei dati storici dopo logout e nuova autenticazione | Windows, Android, MacOS, iOS | Superato |
+
+### 2.4 Messaggistica DRIVER e ADMIN
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T31 | Invio di un messaggio da DRIVER ad ADMIN | Windows, Android, MacOS, iOS | Superato |
+| T32 | Visualizzazione e recupero dei messaggi nella cronologia | Windows, Android, MacOS, iOS | Superato |
+| T33 | Invio di un messaggio diretto da ADMIN a DRIVER | Windows, Android, MacOS, iOS | Superato |
+| T34 | Ricezione o recupero del messaggio diretto da parte del DRIVER | Windows, Android, MacOS, iOS | Superato |
+| T35 | Invio di un messaggio broadcast da ADMIN | Windows, Android, MacOS, iOS | Superato |
+| T36 | Ricezione o recupero di un messaggio broadcast sul client DRIVER | Windows, Android, MacOS, iOS | Superato |
+| T37 | Verifica del broadcast su due account DRIVER distinti | Windows, Android, MacOS | Superato |
+| T38 | Persistenza della cronologia dopo logout e nuova autenticazione | Windows, Android, MacOS, iOS | Superato |
+| T39 | Persistenza della cronologia dopo chiusura e riavvio dell'applicazione | Windows, Android, MacOS, iOS | Superato |
+| T40 | Scambio bidirezionale di messaggi tra due client contemporaneamente attivi | Windows ↔ Android | Superato |
+
+**Osservazioni** 
+
+* La comunicazione tra due client contemporaneamente connessi è stata verificata nella configurazione Windows/Android.
+
+* Su MacOS e iOS sono stati verificati invio, recupero e persistenza dei messaggi tramite accessi successivi ai diversi account.
+
+### 2.5 Funzionalità amministrative
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T41 | Accesso alla dashboard ADMIN | Windows, Android, MacOS, iOS | Superato |
+| T42 | Recupero e visualizzazione dell'elenco dei conducenti | Windows, Android, MacOS, iOS | Superato |
+| T43 | Aggiornamento dell'elenco dopo la registrazione di un nuovo DRIVER in real-time | Windows | Superato |
+| T44 | Selezione di un conducente e consultazione delle relative statistiche | Windows, Android, MacOS, iOS | Superato |
+| T45 | Cambio del conducente selezionato e aggiornamento dei dati visualizzati | Windows, Android, MacOS, iOS | Superato |
+| T46 | Corretta visualizzazione di statistiche nulle per un account senza viaggi |  Windows, Android, MacOS, iOS | Superato |
+| T47 | Consultazione delle statistiche per intervalli DAY, WEEK e MONTH | Windows, Android, MacOS, iOS | Superato |
+| T48 | Coerenza tra statistiche consultate dal DRIVER e dall'ADMIN | Windows, Android, MacOS, iOS | Superato |
+| T49 | Invio di messaggi diretti e broadcast dalla dashboard amministrativa | Windows, Android, MacOS, iOS | Superato |
+
+### 2.6 Persistenza locale, modalità offline e riconnessione
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T50 | Consultazione offline di storico e traiettorie già sincronizzati | Windows, Android | Superato |
+| T51 | Isolamento dei dati locali tra account differenti | Client nelle prove Windows/Android | Superato |
+| T52 | Persistenza dei dati della cache locale | Client nelle prove Windows/Android, MacOS | Superato |
+| T53 | Riconnessione dopo indisponibilità o riavvio del server | Windows, Android | Superato |
+| T54 | Recupero delle informazioni persistenti dopo riavvio del client | Windows, Android, MacOS, iOS | Superato |
+
+La modalità offline permette di consultare soltanto i dati precedentemente sincronizzati. Non consente di inviare nuove RPC quando il server non è raggiungibile.
+
+### 2.7 Monitoraggio del server
+
+| ID | Scenario | Piattaforma | Esito |
+|---|---|---|---|
+| T55 | Registrazione periodica del tempo CPU del processo nel file `cpu_usage.log` | Server Rust | Superato |
+
+Il monitoraggio viene eseguito a intervalli di circa 120 secondi. Il tempo CPU registrato non equivale necessariamente alla percentuale di utilizzo complessivo della CPU.
+
+## 3. Test automatici Rust
+Dalla cartella `G28/georuggine/`:
 
 ```bash
 cargo test --workspace
 cargo check --workspace
 ```
 
-**Risultato osservato nell'ultima esecuzione comunicata:** 54 test superati, 0 falliti, 0 ignorati. L'ultima esecuzione di `cargo check --workspace` comunicata è riuscita dopo la correzione dei confini temporali; dopo l'aggiunta dei test broadcast è stata eseguita nuovamente l'intera suite `cargo test --workspace`.
 
-| Gruppo di test | Numero | Esito |
-|---|---:|---|
-| Client Rust RandomWalker | 4 | Superato |
-| Server macchina a stati | 20 | Superato |
-| Server dominio statistiche | 10 | Superato |
-| Server durata e riconoscimento pause | 5 | Superato |
-| Server distanza ai confini temporali | 4 | Superato |
-| Controller gRPC: autorizzazioni | 8 | Superato |
-| Canale Tokio broadcast | 3 | Superato |
-| **Totale** | **54** | **54 superati, 0 falliti** |
+L'ultima esecuzione comunicata di `cargo test --workspace` ha riportato **54 test superati, 0 falliti e 0 ignorati**.
 
-I test sulle autorizzazioni esercitano i controller con JWT DRIVER, token assente o non valido; quelli sul broadcast verificano subscriber Tokio multipli e subscriber in ritardo. Non equivalgono a test end-to-end di tutte le connessioni mobili.
+| ID | Gruppo di test | Numero | Piattaforma / Componente | Esito |
+|---|---|---:|---|---|
+| A01 | RandomWalker | 4 | Client Rust | Superato |
+| A02 | Macchina a stati | 20 | Server Rust | Superato |
+| A03 | Dominio statistiche | 10 | Server Rust | Superato |
+| A04 | Durata e riconoscimento pause | 5 | Server Rust | Superato |
+| A05 | Distanze ai confini temporali | 4 | Server Rust | Superato |
+| A06 | Autorizzazioni controller gRPC | 8 | Server Rust | Superato |
+| A07 | Canale Tokio broadcast | 3 | Server Rust | Superato |
+| **Totale** | | **54** | **Workspace Rust** | **54 superati, 0 falliti** |
 
-## 3. Verifiche manuali svolte
+I test di autorizzazione verificano il comportamento dei controller con token DRIVER, token assente o non valido.
+I test sul broadcast verificano la gestione di subscriber Tokio multipli e subscriber in ritardo.
 
-La tabella riflette i riscontri raccolti nelle prove del progetto, senza inventare timestamp o screenshot non disponibili. Per una consegna formale si possono allegare immagini e registrazioni con i rispettivi riferimenti.
+Questi controlli non equivalgono a test end-to-end di tutte le connessioni mobili.
 
-| ID | Scenario | Ambiente | Esito documentato |
-|---|---|---|---|
-| M01 | Avvio client Windows release | Windows | Superato |
-| M02 | Avvio APK Android release | Emulatore Android x86_64 | Superato |
-| M03 | Login ADMIN, login e registrazione DRIVER; credenziali errate respinte | Windows / Android | Superato |
-| M04 | Avvio viaggio, posizioni simulate e termine viaggio | Android / server | Superato |
-| M05 | Transizioni MOVING→STOPPED dopo 180 s senza movimento e STOPPED→MOVING | Android / server | Superato |
-| M06 | Aggiornamento in tempo reale delle statistiche via gRPC | DRIVER Android → ADMIN Windows | Superato |
-| M07 | Messaggi diretti bidirezionali | Windows ↔ Android | Superato |
-| M08 | Broadcast ADMIN verso un DRIVER | Windows → Android | Superato, un destinatario |
-| M09 | Consultazione offline dello storico e delle traiettorie precedentemente sincronizzati | Android | Superato |
-| M10 | Riconnessione dopo indisponibilità/riavvio del server | Windows / Android | Superato |
-| M11 | Aggiornamento automatico elenco DRIVER, incluso nuovo account | Windows ADMIN | Superato |
-| M12 | Isolamento dati locali per account e persistenza cache | Client | Superato nelle prove svolte |
-| M13 | Log CPU server a intervalli di circa 120 s | Server | Superato |
-| M14 | Avvio applicazione macOS | Mac di Claudia | Confermato dal gruppo |
-| M15 | Avvio applicazione iOS | Ambiente Apple di Claudia | Confermato dal gruppo; dispositivo/simulatore non precisato |
-| M16 | Build macOS/Linux via GitHub Actions | CI GitHub | Riferita dal gruppo; verificare le run specifiche |
+## 4. Conclusioni
 
-## 4. Verifiche non completate o da distinguere
+Le verifiche effettuate mostrano il corretto funzionamento dei principali flussi di GeoRuggine negli ambienti testati.
 
-- Broadcast verso **due app DRIVER collegate contemporaneamente**: testato con due subscriber Tokio, non end-to-end su due dispositivi.
-- Conteggio retroattivo delle pause dopo ultima correzione: test automatici superati, senza una misurazione manuale finale documentata.
-- Calcolo delle distanze a cavallo della mezzanotte: test unitari superati; non risulta una prova manuale con orari reali a cavallo del giorno.
-- Linux: non risulta un avvio dell'interfaccia, anche se la compilazione CI è stata verificata dal gruppo.
-- macOS/iOS: avvio riferito da Claudia, senza dettaglio delle singole funzionalità provate; niente deduzioni sul tipo di dispositivo iOS.
-- Distribuzione su store e funzionamento su reti pubbliche/non fidate: fuori dalle verifiche descritte.
+Sono stati eseguiti:
 
-## 5. Evidenze e riproducibilità
+- **54 test automatici Rust**, tutti superati nell'ultima esecuzione comunicata.
+- **Test funzionali end-to-end Windows/Android** 
+- **Test funzionali end-to-end MacOS** 
+- **Test funzionali end-to-end iOS** 
 
-Per la consegna, se disponibili, allegare screenshot di accesso, DRIVER con viaggio attivo, statistiche ADMIN, messaggi, cache offline, terminale con `cargo test --workspace`, workflow Actions riusciti e, separatamente, build/avvio Apple. Le evidenze devono mostrare dati di prova e non credenziali, token JWT o segreti del file `.env`.
-
-Per riprodurre la demo locale seguire la sezione «Avvio della demo senza ricompilare» del [README](../README.md). Il [manuale utente](UserManual.md) descrive le operazioni dall'interfaccia.
+Le prove coprono autenticazione, tracking simulato, recupero e terminazione dei viaggi, statistiche, storico, messaggistica e principali funzionalità amministrative.
