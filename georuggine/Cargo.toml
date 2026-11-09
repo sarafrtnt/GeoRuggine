@@ -1,0 +1,8 @@
+[workspace]
+members = [
+    "proto",
+    "server",
+    "client/src-tauri"
+]
+
+resolver = "2"

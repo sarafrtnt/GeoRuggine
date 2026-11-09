@@ -1,0 +1,349 @@
+.stats-panel {
+  margin-top: 24px;
+  padding: 24px;
+
+  background-color:
+    var(--color-surface);
+
+  border:
+    1px solid var(--color-border);
+
+  border-radius: 16px;
+
+  box-shadow:
+    0 8px 28px rgba(15, 23, 42, 0.05);
+}
+
+
+.stats-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 16px;
+
+  margin-bottom: 24px;
+}
+
+
+.stats-header h2 {
+  margin: 0;
+
+  color:
+    var(--color-primary-dark);
+
+  font-size: 20px;
+}
+
+
+.stats-header select {
+  padding: 10px 14px;
+
+  border:
+    1px solid var(--color-border);
+
+  border-radius: 9px;
+
+  background-color:
+    var(--color-surface);
+
+  color:
+    var(--color-text);
+
+  cursor: pointer;
+}
+
+
+.stats-header select:focus {
+  outline:
+    2px solid var(--color-primary);
+
+  outline-offset: 2px;
+}
+
+
+.stats-grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
+
+  gap: 16px;
+}
+
+
+.stats-card {
+  padding: 20px;
+
+  background-color:
+    var(--color-background);
+
+  border:
+    1px solid var(--color-border);
+
+  border-radius: 12px;
+}
+
+
+.stats-card h3 {
+  margin: 0 0 12px;
+
+  color:
+    var(--color-text-secondary);
+
+  font-size: 14px;
+  font-weight: 500;
+}
+
+
+.stats-card p {
+  margin: 0;
+
+  color:
+    var(--color-primary-dark);
+
+  font-size: 22px;
+  font-weight: 700;
+}
+
+
+/*
+ * TRAIETTORIA
+ */
+
+.trajectory-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+
+  gap: 20px;
+
+  margin-bottom: 20px;
+}
+
+
+.trajectory-header h2 {
+  margin: 0;
+
+  color:
+    var(--color-primary-dark);
+
+  font-size: 20px;
+}
+
+
+.trajectory-eyebrow {
+  margin: 0 0 5px;
+
+  color:
+    var(--color-text-secondary);
+
+  font-size: 11px;
+  font-weight: 800;
+
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+
+.trajectory-count {
+  flex-shrink: 0;
+
+  padding: 7px 11px;
+
+  border-radius: 999px;
+
+  background-color:
+    var(--color-primary-light);
+
+  color:
+    var(--color-primary-dark);
+
+  font-size: 12px;
+  font-weight: 700;
+}
+
+
+.trajectory-empty {
+  margin: 0;
+
+  color:
+    var(--color-text-secondary);
+}
+
+
+/*
+ * Limita l'altezza della traiettoria.
+ *
+ * Con molte posizioni la pagina non continua
+ * ad allungarsi indefinitamente: viene mostrata
+ * una scrollbar interna.
+ */
+.trajectory-table-wrapper {
+  max-height: 360px;
+
+  overflow:
+    auto;
+
+  border:
+    1px solid var(--color-border);
+
+  border-radius: 10px;
+}
+
+
+/*
+ * Stile generale della tabella.
+ */
+.trajectory-table {
+  width: 100%;
+
+  border-collapse:
+    separate;
+
+  border-spacing: 0;
+
+  text-align: left;
+
+  font-size: 13px;
+}
+
+
+/*
+ * Intestazioni delle colonne.
+ *
+ * Restano visibili durante lo scroll verticale.
+ */
+.trajectory-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+
+  padding: 11px 12px;
+
+  background-color:
+    var(--color-primary-light);
+
+  color:
+    var(--color-primary-dark);
+
+  font-weight: 700;
+
+  border-bottom:
+    1px solid var(--color-border);
+}
+
+
+/*
+ * Celle contenenti i punti della traiettoria.
+ */
+.trajectory-table td {
+  padding: 10px 12px;
+
+  border-bottom:
+    1px solid var(--color-border);
+
+  color:
+    var(--color-text);
+}
+
+
+/*
+ * L'ultima riga non necessita
+ * del bordo inferiore.
+ */
+.trajectory-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+
+/*
+ * Coordinate e data rimangono su una sola riga.
+ */
+.trajectory-table th,
+.trajectory-table td {
+  white-space: nowrap;
+}
+
+
+/*
+ * Evidenzia la riga al passaggio del mouse.
+ */
+.trajectory-table tbody tr:hover {
+  background-color:
+    var(--color-background);
+}
+
+
+/*
+ * Scrollbar leggermente più discreta.
+ */
+.trajectory-table-wrapper::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+
+.trajectory-table-wrapper::-webkit-scrollbar-thumb {
+  background-color:
+    #cbd5e1;
+
+  border-radius: 999px;
+}
+
+
+.trajectory-table-wrapper::-webkit-scrollbar-track {
+  background-color:
+    transparent;
+}
+
+
+/*
+ * Adattamento a finestre più piccole.
+ */
+@media (max-width: 700px) {
+
+  .stats-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+
+  .trajectory-header {
+    align-items: flex-start;
+  }
+
+
+  .trajectory-table-wrapper {
+    max-height: 320px;
+  }
+}
+
+/* Pulsante aggiornamento statistiche ADMIN */
+
+.stats-refresh-button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  background-color: #2563eb;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.stats-refresh-button:hover:not(:disabled) {
+  background-color: #1d4ed8;
+}
+
+.stats-refresh-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

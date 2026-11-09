@@ -1,0 +1,67 @@
+
+.georuggine-loading {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8f6ed;
+  box-sizing: border-box;
+  padding: 24px;
+}
+
+.georuggine-loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.georuggine-loading-icon {
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: #14743e;
+  color: white;
+  font-size: 36px;
+  font-weight: 700;
+  margin-bottom: 18px;
+}
+
+.georuggine-loading-content h1 {
+  margin: 0 0 28px;
+  color: #165b36;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.georuggine-loading-spinner {
+  width: 26px;
+  height: 26px;
+  border: 3px solid #badac5;
+  border-top-color: #14743e;
+  border-radius: 50%;
+  animation: georuggine-spin 0.8s linear infinite;
+}
+
+.georuggine-loading-content p {
+  margin-top: 14px;
+  color: #63806e;
+  font-size: 14px;
+}
+
+@keyframes georuggine-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .georuggine-loading-spinner {
+    animation: none;
+  }
+}

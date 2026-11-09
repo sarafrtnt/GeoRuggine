@@ -1,0 +1,385 @@
+
+syntax = "proto3";
+
+package georuggine;
+
+service GeoRuggineService {
+
+    // AUTENTICAZIONE
+
+    rpc Register(RegisterRequest)
+        returns (RegisterResponse);
+
+    rpc Login(LoginRequest)
+        returns (LoginResponse);
+
+
+    // TRIP / TRACKING
+
+    rpc StartTrip(StartTripRequest)
+        returns (StartTripResponse);
+
+    rpc GetActiveTrip(GetActiveTripRequest)
+        returns (GetActiveTripResponse);
+
+    rpc SendPosition(PositionUpdate)
+        returns (Ack);
+
+    rpc EndTrip(EndTripRequest)
+        returns (Ack);
+
+
+    // STORICO VIAGGI DRIVER
+
+    rpc GetMyTripHistory(GetMyTripHistoryRequest)
+        returns (GetMyTripHistoryResponse);
+
+    rpc GetMyTripDetails(GetMyTripDetailsRequest)
+        returns (GetMyTripDetailsResponse);
+
+
+    // STATISTICHE
+
+    rpc GetMyStats(StatsRequest)
+        returns (StatsResponse);
+
+    rpc GetUserStats(UserStatsRequest)
+        returns (StatsResponse);
+
+    /*
+     * Streaming delle notifiche statistiche.
+     *
+     * Alla ricezione di una notifica, il client
+     * recupera i valori aggiornati utilizzando
+     * GetMyStats oppure GetUserStats.
+     */
+    rpc SubscribeStats(SubscribeStatsRequest)
+        returns (stream StatsChangedEvent);
+
+
+    // GESTIONE CONDUCENTI (ADMIN)
+
+    rpc GetDrivers(GetDriversRequest)
+        returns (GetDriversResponse);
+
+
+    // MESSAGGISTICA
+
+    rpc SendMessageToServer(
+        SendMessageToServerRequest
+    ) returns (Ack);
+
+    rpc GetMyMessages(
+        GetMyMessagesRequest
+    ) returns (MessagesResponse);
+
+    rpc GetMessagesToServer(
+        GetMessagesToServerRequest
+    ) returns (MessagesResponse);
+
+    rpc SendDirectMessage(
+        SendDirectMessageRequest
+    ) returns (Ack);
+
+    rpc SendBroadcastMessage(
+        SendBroadcastMessageRequest
+    ) returns (Ack);
+
+    rpc SubscribeMessages(
+        SubscribeMessagesRequest
+    ) returns (stream MessageData);
+}
+
+
+// ====================================================
+// AUTENTICAZIONE
+// ====================================================
+
+message RegisterRequest {
+    string username = 1;
+    string password = 2;
+}
+
+message RegisterResponse {
+    bool success = 1;
+    string message = 2;
+    string user_id = 3;
+}
+
+message LoginRequest {
+    string username = 1;
+    string password = 2;
+}
+
+message LoginResponse {
+    string token = 1;
+}
+
+
+// ====================================================
+// TRIP / TRACKING
+// ====================================================
+
+message StartTripRequest {
+}
+
+message StartTripResponse {
+    bool success = 1;
+    string message = 2;
+    string trip_id = 3;
+}
+
+/*
+ * Il JWT identifica l'utente.
+ * client_instance_id identifica la specifica
+ * istanza Tauri che effettua la richiesta.
+ */
+message GetActiveTripRequest {
+    string client_instance_id = 1;
+}
+
+/*
+ * active: indica se esiste un viaggio aperto.
+ * can_track: indica se questa istanza può
+ * produrre coordinate per il viaggio.
+ */
+message GetActiveTripResponse {
+    bool active = 1;
+    string trip_id = 2;
+    bool can_track = 3;
+    string status = 4;
+    bool has_position = 5;
+    double latitude = 6;
+    double longitude = 7;
+}
+
+message PositionUpdate {
+    string trip_id = 1;
+    double latitude = 2;
+    double longitude = 3;
+    string client_instance_id = 4;
+}
+
+message EndTripRequest {
+    string trip_id = 1;
+}
+
+message Ack {
+    bool success = 1;
+    string message = 2;
+}
+
+
+// ====================================================
+// STORICO VIAGGI DRIVER
+// ====================================================
+
+/*
+ * L'utente viene identificato tramite JWT.
+ *
+ * limit:
+ * - 0 utilizza il valore predefinito 20;
+ * - massimo 50, imposto dal server.
+ *
+ * offset indica quanti viaggi saltare.
+ */
+message GetMyTripHistoryRequest {
+    uint32 limit = 1;
+    uint64 offset = 2;
+}
+
+/*
+ * Riepilogo di un viaggio concluso.
+ * I timestamp Unix sono espressi in secondi.
+ */
+message TripHistoryItem {
+    string trip_id = 1;
+    int64 start_time = 2;
+    int64 end_time = 3;
+    uint64 duration_secs = 4;
+}
+
+/*
+ * Elenco paginato dei viaggi conclusi.
+ */
+message GetMyTripHistoryResponse {
+    repeated TripHistoryItem trips = 1;
+    uint64 total_count = 2;
+}
+
+/*
+ * Dettaglio di un viaggio concluso.
+ * L'identità dell'utente è ricavata dal JWT.
+ */
+message GetMyTripDetailsRequest {
+    string trip_id = 1;
+}
+
+/*
+ * Contiene il riepilogo del viaggio e le
+ * posizioni effettivamente salvate nel database.
+ *
+ * trajectory può essere vuota se non sono
+ * state registrate posizioni.
+ */
+message GetMyTripDetailsResponse {
+    TripHistoryItem trip = 1;
+    repeated TrajectoryPoint trajectory = 2;
+}
+
+
+// ====================================================
+// STATISTICHE
+// ====================================================
+
+enum StatsRange {
+    STATS_RANGE_UNSPECIFIED = 0;
+    DAY = 1;
+    WEEK = 2;
+    MONTH = 3;
+}
+
+message StatsRequest {
+    StatsRange range = 1;
+}
+
+message UserStatsRequest {
+    string user_id = 1;
+    StatsRange range = 2;
+}
+
+/*
+ * Punto della traiettoria.
+ * timestamp è Unix in secondi.
+ */
+message TrajectoryPoint {
+    string trip_id = 1;
+    double latitude = 2;
+    double longitude = 3;
+    int64 timestamp = 4;
+}
+
+message StatsResponse {
+    bool success = 1;
+    string message = 2;
+    double total_distance_km = 3;
+    double average_speed_kmh = 4;
+    uint64 movement_duration_secs = 5;
+    uint64 pause_duration_secs = 6;
+    repeated TrajectoryPoint trajectory = 7;
+}
+
+/*
+ * Sottoscrizione agli aggiornamenti statistici.
+ *
+ * Il JWT identifica l'utente e il ruolo.
+ *
+ * user_id vuoto:
+ *   statistiche dell'utente autenticato.
+ *
+ * user_id valorizzato:
+ *   il server verifica l'autorizzazione
+ *   prima di aprire lo stream.
+ */
+message SubscribeStatsRequest {
+    string user_id = 1;
+}
+
+/*
+ * Notifica di cambiamento dei dati statistici.
+ *
+ * Non contiene i valori delle statistiche.
+ *
+ * Il client deve recuperare nuovamente
+ * i dati del periodo visualizzato.
+ *
+ * Le notifiche sono emesse soltanto dopo
+ * il salvataggio riuscito nel database.
+ *
+ * Dopo una riconnessione, il client deve
+ * recuperare nuovamente le statistiche,
+ * perché gli eventi non sono persistenti.
+ */
+message StatsChangedEvent {
+    string user_id = 1;
+    string trip_id = 2;
+    StatsChangeKind kind = 3;
+}
+
+enum StatsChangeKind {
+    STATS_CHANGE_KIND_UNSPECIFIED = 0;
+
+    // Nuova posizione confermata nel database.
+    POSITION_RECORDED = 1;
+
+    // Viaggio concluso e salvato nel database.
+    TRIP_ENDED = 2;
+
+    // Transizione di stato confermata nel database.
+    STATUS_CHANGED = 3;
+}
+
+
+// ====================================================
+// GESTIONE CONDUCENTI (ADMIN)
+// ====================================================
+
+message GetDriversRequest {
+}
+
+message DriverInfo {
+    string user_id = 1;
+    string username = 2;
+}
+
+message GetDriversResponse {
+    bool success = 1;
+    string message = 2;
+    repeated DriverInfo drivers = 3;
+}
+
+
+// ====================================================
+// MESSAGGISTICA
+// ====================================================
+
+message SendMessageToServerRequest {
+    string content = 1;
+}
+
+message GetMyMessagesRequest {
+}
+
+message GetMessagesToServerRequest {
+}
+
+message SubscribeMessagesRequest {
+}
+
+message SendDirectMessageRequest {
+    string receiver_id = 1;
+    string content = 2;
+}
+
+message SendBroadcastMessageRequest {
+    string content = 1;
+}
+
+/*
+ * sender_id e receiver_id sono vuoti
+ * quando i rispettivi valori SQL sono NULL.
+ */
+message MessageData {
+    string id = 1;
+    string sender_id = 2;
+    string receiver_id = 3;
+    string content = 4;
+    bool is_broadcast = 5;
+    int64 timestamp = 6;
+}
+
+message MessagesResponse {
+    bool success = 1;
+    string message = 2;
+    repeated MessageData messages = 3;
+}
