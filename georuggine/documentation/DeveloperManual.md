@@ -166,8 +166,8 @@ ls -lh target/release/server
 
 La dimensione dell'eseguibile `server.exe`, compilato in modalità release su Windows, è risultata:
 
-- **Dimensione in byte:** 7.544.320 byte
-- **Dimensione in MiB:** 7,19 MiB (circa 7,54 MB)
+- **Dimensione in byte:** 7.608.832 byte
+- **Dimensione in MiB:** 7,26 MiB (circa 7,61 MB)
 
 La misurazione si riferisce alla versione del server compilata per Windows.
 
