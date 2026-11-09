@@ -192,9 +192,4 @@ Selezionare **Logout**. Per usare un account diverso, tornare alla schermata ini
 | Messaggio non inviato | Verificare connessione |
 
 
-
-### 10. Screenshot e documentazione correlata
-
-Gli screenshot di questa guida non sono illustrazioni generiche: vanno acquisiti dall'app **GeoRuggine**, preferibilmente con dati di prova anonimi, e salvati in `./images/screenshots/`.
-
 **Documenti:** [README principale](../../README.md) · [Developer Manual](DeveloperManual.md) · [gRPC Protocol Guide](../proto/README.md) · [Testing Report](Testing.md).

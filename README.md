@@ -486,13 +486,11 @@ Dettagli nel [Testing Report](georuggine/documentation/Testing.md).
 
 Il server registra il tempo CPU ogni **120 secondi** nel file `cpu_usage.log` e nella console. Le misurazioni del progetto includono tempo CPU nel periodo e cumulativo.
 
-Dimensioni indicative delle release precedentemente misurate (**non rivalutate dopo gli ultimi commit**):
-
 | Artefatto Windows/Android | Dimensione |
 |---|---:|
-| `server.exe` release | ~7,28 MiB |
-| `georuggine-client.exe` release | ~12,97 MiB |
-| APK Android x86_64 firmato per i test | ~14,46 MiB |
+| `server.exe` release | ~7,26 MiB |
+| `georuggine-client.exe` release | ~12,92 MiB |
+| APK Android x86_64 release non firmato | ~14,32 MiB |
 
 
 ## 🔒 Avvertenze per la distribuzione
